@@ -1,11 +1,14 @@
-import React, { useState } from "react";
-import { View, Text, TouchableOpacity, Platform } from "react-native";
+import React, { useState, useMemo } from "react";
+import { View, Text, TouchableOpacity, Platform, ScrollView } from "react-native";
 import {
-  AlertCircle,
   AlertTriangle,
-  Info,
+  ShieldAlert,
+  Clock,
+  HelpCircle,
+  Wrench,
   ChevronRight,
-  ShieldCheck,
+  Building2,
+  Store,
   ChevronDown,
   ChevronUp,
 } from "lucide-react-native";
@@ -22,102 +25,123 @@ export const AlertsSection: React.FC<AlertsSectionProps> = ({
   onAlertPress,
 }) => {
   const { theme, isDark } = useAppTheme();
+  const [selectedTab, setSelectedTab] = useState<"all" | "missing" | "expired" | "other">("all");
   const [expanded, setExpanded] = useState(false);
 
-  if (!alerts || alerts.length === 0) {
-    return (
-      <View
-        style={{
-          backgroundColor: isDark ? "#1E1E1E" : "#FFFFFF",
-          borderRadius: 16,
-          borderWidth: 1,
-          borderColor: isDark ? "#2E2E33" : "#E2E8F0",
-          padding: 14,
-          marginBottom: 16,
-          flexDirection: "row",
-          alignItems: "center",
-          gap: 12,
-          ...Platform.select({
-            web: { boxShadow: "0 1px 3px 0 rgba(0, 0, 0, 0.04)" },
-            default: { elevation: 1 },
-          }),
-        }}
-      >
-        <View
-          style={{
-            width: 38,
-            height: 38,
-            borderRadius: 10,
-            backgroundColor: isDark ? "rgba(5, 150, 105, 0.15)" : "#DEF7EC",
-            alignItems: "center",
-            justifyContent: "center",
-          }}
-        >
-          <ShieldCheck size={20} color="#059669" />
-        </View>
-        <View style={{ flex: 1 }}>
-          <Text
-            style={{
-              fontSize: 13,
-              fontWeight: "700",
-              color: theme.text,
-              letterSpacing: -0.2,
-            }}
-          >
-            All Systems Nominal
-          </Text>
-          <Text
-            style={{
-              fontSize: 11,
-              color: theme.textSecondary,
-              marginTop: 1,
-            }}
-          >
-            No overdue inspections or missing equipment alerts.
-          </Text>
-        </View>
-      </View>
-    );
-  }
+  // Group counts
+  const counts = useMemo(() => {
+    let missing = 0;
+    let expired = 0;
+    let other = 0;
 
-  const criticalCount = alerts.filter((a) => a.severity === "danger").length;
-  const warningCount = alerts.filter((a) => a.severity === "warning").length;
-  const displayAlerts = expanded ? alerts : alerts.slice(0, 3);
+    alerts.forEach((a) => {
+      const t = (a.type || "").toLowerCase();
+      if (t.includes("missing")) {
+        missing++;
+      } else if (t.includes("expired")) {
+        expired++;
+      } else {
+        other++;
+      }
+    });
 
-  const getSeverityMeta = (severity: AlertItem["severity"]) => {
-    switch (severity) {
-      case "danger":
-        return {
-          icon: AlertCircle,
-          color: "#DC2626",
-          badgeBg: isDark ? "rgba(220, 38, 38, 0.2)" : "#FEE2E2",
-          badgeText: isDark ? "#F87171" : "#991B1B",
-          cardBg: isDark ? "rgba(38, 38, 38, 0.85)" : "#FEF2F2",
-          borderColor: isDark ? "#7F1D1D" : "#FECACA",
-          label: "CRITICAL",
-        };
-      case "warning":
-        return {
-          icon: AlertTriangle,
-          color: "#D97706",
-          badgeBg: isDark ? "rgba(217, 119, 6, 0.2)" : "#FEF3C7",
-          badgeText: isDark ? "#FBBF24" : "#92400E",
-          cardBg: isDark ? "rgba(38, 38, 38, 0.85)" : "#FFFBEB",
-          borderColor: isDark ? "#78350F" : "#FDE68A",
-          label: "ATTENTION",
-        };
-      case "info":
-      default:
-        return {
-          icon: Info,
-          color: "#2563EB",
-          badgeBg: isDark ? "rgba(37, 99, 235, 0.2)" : "#DBEAFE",
-          badgeText: isDark ? "#60A5FA" : "#1E40AF",
-          cardBg: isDark ? "rgba(38, 38, 38, 0.85)" : "#EFF6FF",
-          borderColor: isDark ? "#1E3A8A" : "#BFDBFE",
-          label: "NOTICE",
-        };
+    return { all: alerts.length, missing, expired, other };
+  }, [alerts]);
+
+  // Filtered list
+  const filteredAlerts = useMemo(() => {
+    if (selectedTab === "missing") {
+      return alerts.filter((a) => (a.type || "").toLowerCase().includes("missing"));
     }
+    if (selectedTab === "expired") {
+      return alerts.filter((a) => (a.type || "").toLowerCase().includes("expired"));
+    }
+    if (selectedTab === "other") {
+      return alerts.filter((a) => {
+        const t = (a.type || "").toLowerCase();
+        return !t.includes("missing") && !t.includes("expired");
+      });
+    }
+    return alerts;
+  }, [alerts, selectedTab]);
+
+  const displayAlerts = expanded ? filteredAlerts : filteredAlerts.slice(0, 4);
+
+  const getAlertTheme = (type: string, severity: string) => {
+    const t = (type || "").toLowerCase();
+
+    if (t.includes("missing")) {
+      return {
+        cardBg: isDark ? "#1C1919" : "#FFF8F8",
+        borderColor: isDark ? "rgba(220, 38, 38, 0.22)" : "#FEE2E2",
+        borderLeftColor: isDark ? "#EF4444" : "#d42020ff",
+        iconBg: isDark ? "rgba(220, 38, 38, 0.18)" : "#FEE2E2",
+        iconColor: isDark ? "#F87171" : "#DC2626",
+        Icon: HelpCircle,
+        badgeBg: isDark ? "rgba(220, 38, 38, 0.25)" : "#FEE2E2",
+        badgeBorder: isDark ? "rgba(220, 38, 38, 0.35)" : "#FECACA",
+        badgeText: isDark ? "#FCA5A5" : "#991B1B",
+        badgeLabel: "CRITICAL MISSING",
+      };
+    }
+
+    if (t.includes("expired")) {
+      return {
+        cardBg: isDark ? "#1C1B18" : "#FFFDF5",
+        borderColor: isDark ? "rgba(245, 158, 11, 0.22)" : "#FEF3C7",
+        borderLeftColor: isDark ? "#F59E0B" : "#D97706",
+        iconBg: isDark ? "rgba(245, 158, 11, 0.18)" : "#FEF3C7",
+        iconColor: isDark ? "#FCD34D" : "#D97706",
+        Icon: AlertTriangle,
+        badgeBg: isDark ? "rgba(245, 158, 11, 0.25)" : "#FEF3C7",
+        badgeBorder: isDark ? "rgba(245, 158, 11, 0.35)" : "#FDE68A",
+        badgeText: isDark ? "#FCD34D" : "#92400E",
+        badgeLabel: "VALIDITY EXPIRED",
+      };
+    }
+
+    if (t.includes("inspection")) {
+      return {
+        cardBg: isDark ? "#191B1F" : "#F8FAFC",
+        borderColor: isDark ? "rgba(59, 130, 246, 0.22)" : "#DBEAFE",
+        borderLeftColor: "#2563EB",
+        iconBg: isDark ? "rgba(37, 99, 235, 0.18)" : "#EFF6FF",
+        iconColor: isDark ? "#93C5FD" : "#2563EB",
+        Icon: Clock,
+        badgeBg: isDark ? "rgba(37, 99, 235, 0.25)" : "#EFF6FF",
+        badgeBorder: isDark ? "rgba(59, 130, 246, 0.35)" : "#BFDBFE",
+        badgeText: isDark ? "#93C5FD" : "#1D4ED8",
+        badgeLabel: "INSPECTION DUE",
+      };
+    }
+
+    if (t.includes("repair") || t.includes("damaged")) {
+      return {
+        cardBg: isDark ? "#1C1A18" : "#FFFBF7",
+        borderColor: isDark ? "rgba(249, 115, 22, 0.22)" : "#FFEDD5",
+        borderLeftColor: "#EA580C",
+        iconBg: isDark ? "rgba(234, 88, 12, 0.18)" : "#FFEDD5",
+        iconColor: isDark ? "#FDBA74" : "#EA580C",
+        Icon: Wrench,
+        badgeBg: isDark ? "rgba(234, 88, 12, 0.25)" : "#FFEDD5",
+        badgeBorder: isDark ? "rgba(249, 115, 22, 0.35)" : "#FED7AA",
+        badgeText: isDark ? "#FDBA74" : "#C2410C",
+        badgeLabel: "DAMAGED",
+      };
+    }
+
+    return {
+      cardBg: isDark ? "#1E1E1E" : "#F8FAFC",
+      borderColor: isDark ? "#333333" : "#E2E8F0",
+      borderLeftColor: "#2563EB",
+      iconBg: isDark ? "rgba(37, 99, 235, 0.18)" : "#EFF6FF",
+      iconColor: isDark ? "#93C5FD" : "#2563EB",
+      Icon: ShieldAlert,
+      badgeBg: isDark ? "rgba(37, 99, 235, 0.25)" : "#EFF6FF",
+      badgeBorder: isDark ? "rgba(59, 130, 246, 0.35)" : "#BFDBFE",
+      badgeText: isDark ? "#93C5FD" : "#1D4ED8",
+      badgeLabel: "ACTION REQUIRED",
+    };
   };
 
   return (
@@ -127,15 +151,12 @@ export const AlertsSection: React.FC<AlertsSectionProps> = ({
         borderRadius: 16,
         borderWidth: 1,
         borderColor: isDark ? "#2E2E33" : "#E2E8F0",
-        padding: 14,
-        marginBottom: 16,
-        ...Platform.select({
-          web: { boxShadow: "0 2px 6px -1px rgba(15, 23, 42, 0.05)" },
-          default: { elevation: 1 },
-        }),
+        padding: 13,
+        marginBottom: 14,
+        overflow: "hidden",
       }}
     >
-      {/* Header with zero overflow on 360px viewport */}
+      {/* Header with reduced, elegant soft accents */}
       <View
         style={{
           flexDirection: "row",
@@ -144,161 +165,615 @@ export const AlertsSection: React.FC<AlertsSectionProps> = ({
           marginBottom: 10,
         }}
       >
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 7, flex: 1, marginRight: 6 }}>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flex: 1, marginRight: 8 }}>
+          {/* Squircle Icon with soft background instead of glaring solid red */}
           <View
             style={{
-              width: 26,
-              height: 26,
-              borderRadius: 7,
+              width: 32,
+              height: 32,
+              borderRadius: 10,
               backgroundColor: isDark ? "rgba(220, 38, 38, 0.2)" : "#FEE2E2",
+              borderWidth: 1,
+              borderColor: isDark ? "rgba(220, 38, 38, 0.35)" : "#FECACA",
               alignItems: "center",
               justifyContent: "center",
             }}
           >
-            <AlertTriangle size={14} color="#DC2626" />
+            <ShieldAlert size={16} color={isDark ? "#F87171" : "#DC2626"} />
+          </View>
+
+          <View style={{ flex: 1 }}>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 5 }}>
+              <Text
+                style={{
+                  fontSize: 13.5,
+                  fontWeight: "800",
+                  color: isDark ? "#FFFFFF" : "#0F172A",
+                  letterSpacing: -0.2,
+                }}
+                numberOfLines={1}
+              >
+                Alerts & Action Required
+              </Text>
+              {alerts.length > 0 && (
+                <View
+                  style={{
+                    width: 6,
+                    height: 6,
+                    borderRadius: 3,
+                    backgroundColor: isDark ? "#EF4444" : "#DC2626",
+                  }}
+                />
+              )}
+            </View>
+            <Text
+              style={{
+                fontSize: 10,
+                color: isDark ? "#94A3B8" : "#64748B",
+                marginTop: 1,
+              }}
+              numberOfLines={1}
+            >
+              Critical operational alerts requiring immediate management
+            </Text>
+          </View>
+        </View>
+
+        {/* Right Active Items Badge with soft pill styling */}
+        {alerts.length > 0 && (
+          <View
+            style={{
+              backgroundColor: isDark ? "rgba(220, 38, 38, 0.2)" : "#FEE2E2",
+              borderWidth: 1,
+              borderColor: isDark ? "rgba(220, 38, 38, 0.35)" : "#FECACA",
+              paddingHorizontal: 8,
+              paddingVertical: 3,
+              borderRadius: 12,
+              flexDirection: "row",
+              alignItems: "center",
+              gap: 3.5,
+            }}
+          >
+            <AlertTriangle size={10} color={isDark ? "#F87171" : "#B91C1C"} />
+            <Text style={{ fontSize: 9.5, fontWeight: "800", color: isDark ? "#FCA5A5" : "#991B1B" }}>
+              {alerts.length} Active Items
+            </Text>
+          </View>
+        )}
+      </View>
+
+      {/* Filter Tabs Bar */}
+      {alerts.length > 0 && (
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={{
+            flexDirection: "row",
+            gap: 6,
+            paddingVertical: 4,
+            marginBottom: 10,
+          }}
+        >
+          {/* All Alerts */}
+          <TouchableOpacity
+            activeOpacity={0.7}
+            onPress={() => setSelectedTab("all")}
+            style={{
+              flexDirection: "row",
+              alignItems: "center",
+              gap: 4,
+              paddingHorizontal: 9,
+              paddingVertical: 4,
+              borderRadius: 6,
+              backgroundColor:
+                selectedTab === "all"
+                  ? isDark
+                    ? "#FFFFFF"
+                    : "#0F172A"
+                  : isDark
+                  ? "#262626"
+                  : "#F1F5F9",
+            }}
+          >
+            <Text
+              style={{
+                fontSize: 10.5,
+                fontWeight: "700",
+                color:
+                  selectedTab === "all"
+                    ? isDark
+                      ? "#0F172A"
+                      : "#FFFFFF"
+                    : isDark
+                    ? "#94A3B8"
+                    : "#64748B",
+              }}
+            >
+              All Alerts
+            </Text>
+            <View
+              style={{
+                backgroundColor:
+                  selectedTab === "all"
+                    ? isDark
+                      ? "rgba(15, 23, 42, 0.2)"
+                      : "rgba(255, 255, 255, 0.25)"
+                    : isDark
+                    ? "rgba(255, 255, 255, 0.1)"
+                    : "rgba(0, 0, 0, 0.08)",
+                paddingHorizontal: 4,
+                paddingVertical: 1,
+                borderRadius: 4,
+              }}
+            >
+              <Text
+                style={{
+                  fontSize: 9,
+                  fontWeight: "800",
+                  color:
+                    selectedTab === "all"
+                      ? isDark
+                        ? "#0F172A"
+                        : "#FFFFFF"
+                      : isDark
+                      ? "#94A3B8"
+                      : "#64748B",
+                }}
+              >
+                {counts.all}
+              </Text>
+            </View>
+          </TouchableOpacity>
+
+          {/* Missing (Toned down deep/soft red) */}
+          {counts.missing > 0 && (
+            <TouchableOpacity
+              activeOpacity={0.7}
+              onPress={() => setSelectedTab("missing")}
+              style={{
+                flexDirection: "row",
+                alignItems: "center",
+                gap: 4,
+                paddingHorizontal: 9,
+                paddingVertical: 4,
+                borderRadius: 6,
+                backgroundColor:
+                  selectedTab === "missing"
+                    ? isDark
+                      ? "#991B1B"
+                      : "#DC2626"
+                    : isDark
+                    ? "rgba(220, 38, 38, 0.15)"
+                    : "#FEE2E2",
+                borderWidth: 1,
+                borderColor:
+                  selectedTab === "missing"
+                    ? isDark
+                      ? "#B91C1C"
+                      : "#B91C1C"
+                    : isDark
+                    ? "rgba(220, 38, 38, 0.3)"
+                    : "#FECACA",
+              }}
+            >
+              <HelpCircle
+                size={11}
+                color={selectedTab === "missing" ? "#FFFFFF" : isDark ? "#FCA5A5" : "#991B1B"}
+              />
+              <Text
+                style={{
+                  fontSize: 10.5,
+                  fontWeight: "700",
+                  color: selectedTab === "missing" ? "#FFFFFF" : isDark ? "#FCA5A5" : "#991B1B",
+                }}
+              >
+                Missing
+              </Text>
+              <View
+                style={{
+                  backgroundColor:
+                    selectedTab === "missing"
+                      ? "rgba(0,0,0,0.2)"
+                      : isDark
+                      ? "rgba(220, 38, 38, 0.3)"
+                      : "#FECACA",
+                  paddingHorizontal: 4,
+                  paddingVertical: 1,
+                  borderRadius: 4,
+                }}
+              >
+                <Text
+                  style={{
+                    fontSize: 9,
+                    fontWeight: "800",
+                    color: selectedTab === "missing" ? "#FFFFFF" : isDark ? "#FCA5A5" : "#991B1B",
+                  }}
+                >
+                  {counts.missing}
+                </Text>
+              </View>
+            </TouchableOpacity>
+          )}
+
+          {/* Expired */}
+          {counts.expired > 0 && (
+            <TouchableOpacity
+              activeOpacity={0.7}
+              onPress={() => setSelectedTab("expired")}
+              style={{
+                flexDirection: "row",
+                alignItems: "center",
+                gap: 4,
+                paddingHorizontal: 9,
+                paddingVertical: 4,
+                borderRadius: 6,
+                backgroundColor:
+                  selectedTab === "expired"
+                    ? isDark
+                      ? "#B45309"
+                      : "#D97706"
+                    : isDark
+                    ? "rgba(217, 119, 6, 0.15)"
+                    : "#FEF3C7",
+                borderWidth: 1,
+                borderColor:
+                  selectedTab === "expired"
+                    ? isDark
+                      ? "#D97706"
+                      : "#D97706"
+                    : isDark
+                    ? "rgba(217, 119, 6, 0.3)"
+                    : "#FDE68A",
+              }}
+            >
+              <AlertTriangle
+                size={11}
+                color={selectedTab === "expired" ? "#FFFFFF" : isDark ? "#FCD34D" : "#92400E"}
+              />
+              <Text
+                style={{
+                  fontSize: 10.5,
+                  fontWeight: "700",
+                  color: selectedTab === "expired" ? "#FFFFFF" : isDark ? "#FCD34D" : "#92400E",
+                }}
+              >
+                Expired
+              </Text>
+              <View
+                style={{
+                  backgroundColor:
+                    selectedTab === "expired"
+                      ? "rgba(0,0,0,0.2)"
+                      : isDark
+                      ? "rgba(217, 119, 6, 0.25)"
+                      : "#FDE68A",
+                  paddingHorizontal: 4,
+                  paddingVertical: 1,
+                  borderRadius: 4,
+                }}
+              >
+                <Text
+                  style={{
+                    fontSize: 9,
+                    fontWeight: "800",
+                    color: selectedTab === "expired" ? "#FFFFFF" : isDark ? "#FCD34D" : "#92400E",
+                  }}
+                >
+                  {counts.expired}
+                </Text>
+              </View>
+            </TouchableOpacity>
+          )}
+
+          {/* Other Items */}
+          {counts.other > 0 && (
+            <TouchableOpacity
+              activeOpacity={0.7}
+              onPress={() => setSelectedTab("other")}
+              style={{
+                flexDirection: "row",
+                alignItems: "center",
+                gap: 4,
+                paddingHorizontal: 9,
+                paddingVertical: 4,
+                borderRadius: 6,
+                backgroundColor:
+                  selectedTab === "other"
+                    ? isDark
+                      ? "#1D4ED8"
+                      : "#2563EB"
+                    : isDark
+                    ? "rgba(37, 99, 235, 0.15)"
+                    : "#EFF6FF",
+                borderWidth: 1,
+                borderColor:
+                  selectedTab === "other"
+                    ? isDark
+                      ? "#2563EB"
+                      : "#2563EB"
+                    : isDark
+                    ? "rgba(37, 99, 235, 0.3)"
+                    : "#BFDBFE",
+              }}
+            >
+              <Text
+                style={{
+                  fontSize: 10.5,
+                  fontWeight: "700",
+                  color: selectedTab === "other" ? "#FFFFFF" : isDark ? "#93C5FD" : "#1D4ED8",
+                }}
+              >
+                Other Items
+              </Text>
+              <View
+                style={{
+                  backgroundColor:
+                    selectedTab === "other"
+                      ? "rgba(0,0,0,0.2)"
+                      : isDark
+                      ? "rgba(37, 99, 235, 0.25)"
+                      : "#BFDBFE",
+                  paddingHorizontal: 4,
+                  paddingVertical: 1,
+                  borderRadius: 4,
+                }}
+              >
+                <Text
+                  style={{
+                    fontSize: 9,
+                    fontWeight: "800",
+                    color: selectedTab === "other" ? "#FFFFFF" : isDark ? "#93C5FD" : "#1D4ED8",
+                  }}
+                >
+                  {counts.other}
+                </Text>
+              </View>
+            </TouchableOpacity>
+          )}
+        </ScrollView>
+      )}
+
+      {/* Alerts Content List */}
+      {filteredAlerts.length === 0 ? (
+        <View style={{ alignItems: "center", paddingVertical: 20 }}>
+          <View
+            style={{
+              width: 38,
+              height: 38,
+              borderRadius: 19,
+              backgroundColor: isDark ? "rgba(16, 185, 129, 0.15)" : "#ECFDF5",
+              alignItems: "center",
+              justifyContent: "center",
+              marginBottom: 6,
+            }}
+          >
+            <Clock size={18} color="#10B981" />
           </View>
           <Text
             style={{
-              fontSize: 13.5,
+              fontSize: 12.5,
               fontWeight: "700",
-              color: theme.text,
-              letterSpacing: -0.2,
+              color: isDark ? "#FFFFFF" : "#0F172A",
             }}
-            numberOfLines={1}
           >
-            Action Required
+            Zero Critical Alerts Pending
+          </Text>
+          <Text
+            style={{
+              fontSize: 10.5,
+              color: isDark ? "#94A3B8" : "#64748B",
+              marginTop: 2,
+            }}
+          >
+            All inventory tools are active, inspected, and verified.
           </Text>
         </View>
+      ) : (
+        <View style={{ gap: 8 }}>
+          {displayAlerts.map((alert) => {
+            const themeStyle = getAlertTheme(alert.type, alert.severity);
+            const IconComp = themeStyle.Icon;
+            const projectName =
+              alert.project?.projectCode ||
+              alert.project?.name ||
+              (typeof alert.project === "string" ? alert.project : null);
+            const storeName =
+              alert.store?.name ||
+              (typeof alert.store === "string" ? alert.store : null);
 
-        {/* Severity Count Badges */}
-        <View style={{ flexDirection: "row", gap: 5, flexShrink: 0 }}>
-          {criticalCount > 0 && (
-            <View
-              style={{
-                backgroundColor: isDark ? "rgba(220, 38, 38, 0.25)" : "#FEE2E2",
-                paddingHorizontal: 7,
-                paddingVertical: 2,
-                borderRadius: 8,
-              }}
-            >
-              <Text
+            return (
+              <TouchableOpacity
+                key={alert.id}
+                activeOpacity={0.78}
+                onPress={() => onAlertPress?.(alert)}
                 style={{
-                  fontSize: 9.5,
-                  fontWeight: "800",
-                  color: "#DC2626",
+                  backgroundColor: themeStyle.cardBg,
+                  borderRadius: 12,
+                  padding: 10,
+                  borderWidth: 1,
+                  borderColor: themeStyle.borderColor,
+                  borderLeftWidth: 3.5,
+                  borderLeftColor: themeStyle.borderLeftColor,
+                  flexDirection: "row",
+                  alignItems: "center",
+                  justifyContent: "space-between",
                 }}
               >
-                {criticalCount} Critical
-              </Text>
-            </View>
-          )}
-          {warningCount > 0 && (
-            <View
-              style={{
-                backgroundColor: isDark ? "rgba(217, 119, 6, 0.25)" : "#FEF3C7",
-                paddingHorizontal: 7,
-                paddingVertical: 2,
-                borderRadius: 8,
-              }}
-            >
-              <Text
-                style={{
-                  fontSize: 9.5,
-                  fontWeight: "800",
-                  color: "#D97706",
-                }}
-              >
-                {warningCount} Warning
-              </Text>
-            </View>
-          )}
-        </View>
-      </View>
-
-      {/* Alert Cards List */}
-      <View style={{ gap: 8 }}>
-        {displayAlerts.map((alert) => {
-          const meta = getSeverityMeta(alert.severity);
-          const IconComp = meta.icon;
-
-          return (
-            <TouchableOpacity
-              key={alert.id}
-              activeOpacity={0.75}
-              onPress={() => onAlertPress?.(alert)}
-              style={{
-                backgroundColor: meta.cardBg,
-                borderRadius: 12,
-                padding: 10,
-                borderWidth: 1,
-                borderColor: meta.borderColor,
-                borderLeftWidth: 3.5,
-                borderLeftColor: meta.color,
-                flexDirection: "row",
-                alignItems: "center",
-                justifyContent: "space-between",
-              }}
-            >
-              <View style={{ flexDirection: "row", alignItems: "flex-start", flex: 1, marginRight: 8 }}>
-                <View style={{ marginRight: 8, marginTop: 1 }}>
-                  <IconComp size={15} color={meta.color} />
-                </View>
-
-                <View style={{ flex: 1 }}>
-                  <View style={{ flexDirection: "row", alignItems: "center", gap: 5, marginBottom: 2 }}>
-                    <View
-                      style={{
-                        backgroundColor: meta.badgeBg,
-                        paddingHorizontal: 5,
-                        paddingVertical: 1,
-                        borderRadius: 4,
-                      }}
-                    >
-                      <Text
-                        style={{
-                          fontSize: 8.5,
-                          fontWeight: "800",
-                          color: meta.badgeText,
-                          letterSpacing: 0.3,
-                        }}
-                      >
-                        {meta.label}
-                      </Text>
-                    </View>
-                    <Text
-                      style={{
-                        fontSize: 11.5,
-                        fontWeight: "700",
-                        color: theme.text,
-                        flex: 1,
-                      }}
-                      numberOfLines={1}
-                    >
-                      {alert.title}
-                    </Text>
+                <View style={{ flexDirection: "row", alignItems: "flex-start", flex: 1, marginRight: 8 }}>
+                  {/* Left Circular / Squircle Icon */}
+                  <View
+                    style={{
+                      width: 28,
+                      height: 28,
+                      borderRadius: 8,
+                      backgroundColor: themeStyle.iconBg,
+                      alignItems: "center",
+                      justifyContent: "center",
+                      marginRight: 9,
+                      marginTop: 1,
+                    }}
+                  >
+                    <IconComp size={14} color={themeStyle.iconColor} />
                   </View>
 
-                  <Text
-                    style={{
-                      fontSize: 10.5,
-                      color: isDark ? "#CBD5E1" : "#475569",
-                      lineHeight: 14,
-                    }}
-                    numberOfLines={2}
-                  >
-                    {alert.message}
-                  </Text>
-                </View>
-              </View>
+                  <View style={{ flex: 1 }}>
+                    {/* Badge + Title + Code Badges */}
+                    <View
+                      style={{
+                        flexDirection: "row",
+                        alignItems: "center",
+                        flexWrap: "wrap",
+                        gap: 5,
+                        marginBottom: 3,
+                      }}
+                    >
+                      {/* Pill Badge */}
+                      <View
+                        style={{
+                          backgroundColor: themeStyle.badgeBg,
+                          borderWidth: themeStyle.badgeBorder ? 1 : 0,
+                          borderColor: themeStyle.badgeBorder || "transparent",
+                          paddingHorizontal: 6,
+                          paddingVertical: 1.5,
+                          borderRadius: 4,
+                        }}
+                      >
+                        <Text
+                          style={{
+                            fontSize: 8.5,
+                            fontWeight: "800",
+                            color: themeStyle.badgeText,
+                            letterSpacing: 0.3,
+                          }}
+                        >
+                          {themeStyle.badgeLabel}
+                        </Text>
+                      </View>
 
-              <ChevronRight size={14} color={meta.color} />
-            </TouchableOpacity>
-          );
-        })}
-      </View>
+                      <Text
+                        style={{
+                          fontSize: 12,
+                          fontWeight: "700",
+                          color: isDark ? "#FFFFFF" : "#0F172A",
+                        }}
+                        numberOfLines={1}
+                      >
+                        {alert.title}
+                      </Text>
+
+                      {alert.toolId && (
+                        <View
+                          style={{
+                            backgroundColor: isDark ? "#262626" : "#FFFFFF",
+                            borderWidth: 1,
+                            borderColor: isDark ? "#333333" : "#E2E8F0",
+                            paddingHorizontal: 5,
+                            paddingVertical: 1,
+                            borderRadius: 4,
+                          }}
+                        >
+                          <Text
+                            style={{
+                              fontSize: 9.5,
+                              fontFamily: Platform.OS === "ios" ? "Courier" : "monospace",
+                              fontWeight: "700",
+                              color: isDark ? "#E2E8F0" : "#1E293B",
+                            }}
+                          >
+                            {alert.toolId}
+                          </Text>
+                        </View>
+                      )}
+
+                      {projectName && (
+                        <View
+                          style={{
+                            flexDirection: "row",
+                            alignItems: "center",
+                            gap: 2.5,
+                            backgroundColor: isDark ? "rgba(37, 99, 235, 0.15)" : "#EFF6FF",
+                            paddingHorizontal: 5,
+                            paddingVertical: 1,
+                            borderRadius: 4,
+                          }}
+                        >
+                          <Building2 size={8.5} color="#2563EB" />
+                          <Text
+                            style={{
+                              fontSize: 9,
+                              fontWeight: "700",
+                              color: isDark ? "#93C5FD" : "#2563EB",
+                            }}
+                          >
+                            {projectName}
+                          </Text>
+                        </View>
+                      )}
+
+                      {storeName && (
+                        <View
+                          style={{
+                            flexDirection: "row",
+                            alignItems: "center",
+                            gap: 2.5,
+                            backgroundColor: isDark ? "#262626" : "#F1F5F9",
+                            paddingHorizontal: 5,
+                            paddingVertical: 1,
+                            borderRadius: 4,
+                          }}
+                        >
+                          <Store size={8.5} color="#64748B" />
+                          <Text
+                            style={{
+                              fontSize: 9,
+                              fontWeight: "700",
+                              color: isDark ? "#CBD5E1" : "#475569",
+                            }}
+                          >
+                            {storeName}
+                          </Text>
+                        </View>
+                      )}
+                    </View>
+
+                    {/* Alert Message */}
+                    <Text
+                      style={{
+                        fontSize: 10.5,
+                        color: isDark ? "#94A3B8" : "#475569",
+                        lineHeight: 14,
+                      }}
+                      numberOfLines={2}
+                    >
+                      {alert.message}
+                    </Text>
+                  </View>
+                </View>
+
+                {/* Right Action Chevron in Box */}
+                <View
+                  style={{
+                    width: 24,
+                    height: 24,
+                    borderRadius: 6,
+                    backgroundColor: isDark ? "#262626" : "#FFFFFF",
+                    borderWidth: 1,
+                    borderColor: isDark ? "#333333" : "#E2E8F0",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    flexShrink: 0,
+                  }}
+                >
+                  <ChevronRight size={13} color={themeStyle.iconColor} />
+                </View>
+              </TouchableOpacity>
+            );
+          })}
+        </View>
+      )}
 
       {/* Expand/Collapse Toggle */}
-      {alerts.length > 3 && (
+      {filteredAlerts.length > 4 && (
         <TouchableOpacity
           activeOpacity={0.7}
           onPress={() => setExpanded(!expanded)}
@@ -308,25 +783,27 @@ export const AlertsSection: React.FC<AlertsSectionProps> = ({
             justifyContent: "center",
             gap: 4,
             marginTop: 10,
-            paddingVertical: 2,
+            paddingVertical: 3,
           }}
         >
           <Text
             style={{
               fontSize: 11,
               fontWeight: "700",
-              color: theme.primary,
+              color: "#2563EB",
             }}
           >
-            {expanded ? "Show Less" : `View All (${alerts.length}) Alerts`}
+            {expanded ? "Show Less" : `View All (${filteredAlerts.length}) Alerts`}
           </Text>
           {expanded ? (
-            <ChevronUp size={13} color={theme.primary} />
+            <ChevronUp size={13} color="#2563EB" />
           ) : (
-            <ChevronDown size={13} color={theme.primary} />
+            <ChevronDown size={13} color="#2563EB" />
           )}
         </TouchableOpacity>
       )}
     </View>
   );
 };
+
+export default AlertsSection;

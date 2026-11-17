@@ -103,6 +103,11 @@ export interface ToolListResponse {
     printed?: number;
     unprinted?: number;
   };
+  counts?: {
+    pending: number;
+    disposed: number;
+    all: number;
+  };
   page?: number;
   limit?: number;
   totalPages?: number;

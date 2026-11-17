@@ -11,7 +11,7 @@ import {
   Platform,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useRouter, useFocusEffect } from 'expo-router';
+import { useRouter, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import {
   Recycle,
   RotateCcw,
@@ -44,6 +44,7 @@ type DisposalStatusTab = 'pending' | 'disposed' | 'all';
 
 export default function ScrapScreen() {
   const router = useRouter();
+  const params = useLocalSearchParams<{ tab?: string }>();
   const { user } = useAuthStore();
   const { theme, isDark } = useAppTheme();
 
@@ -52,7 +53,14 @@ export default function ScrapScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
-  const [disposalStatus, setDisposalStatus] = useState<DisposalStatusTab>('pending');
+  const [disposalStatus, setDisposalStatus] = useState<DisposalStatusTab>(
+    (params.tab as DisposalStatusTab) || 'all'
+  );
+  const [statusCounts, setStatusCounts] = useState<{ pending: number; disposed: number; all: number }>({
+    pending: 0,
+    disposed: 0,
+    all: 0,
+  });
   const [previewTool, setPreviewTool] = useState<ToolRecord | null>(null);
 
   // Multi-selection state
@@ -70,6 +78,9 @@ export default function ScrapScreen() {
         limit: 100,
       });
       setTools(res.data || []);
+      if (res.counts) {
+        setStatusCounts(res.counts);
+      }
       // Clear selections that are no longer visible or selectable
       setSelectedIds(new Set());
     } catch (err: any) {
@@ -138,10 +149,12 @@ export default function ScrapScreen() {
           onPress: async () => {
             try {
               setActionLoading(true);
+              setTools(prev => prev.filter(t => t._id !== tool._id));
               await toolService.restoreTool(tool._id);
               Alert.alert('Success', 'Tool restored to active store catalog.');
               fetchScrappedTools();
             } catch (err: any) {
+              fetchScrappedTools();
               Alert.alert('Restore Failed', err?.response?.data?.message || err?.message || 'Could not restore tool.');
             } finally {
               setActionLoading(false);
@@ -154,21 +167,26 @@ export default function ScrapScreen() {
 
   const handleBulkRestore = () => {
     if (selectedIds.size === 0) return;
+    const count = selectedIds.size;
+    const idsToRestore = Array.from(selectedIds);
 
     Alert.alert(
       'Confirm Bulk Restore',
-      `Are you sure you want to restore ${selectedIds.size} selected tool(s) back to active store catalog?`,
+      `Are you sure you want to restore ${count} selected tool(s) back to active store catalog?`,
       [
         { text: 'Cancel', style: 'cancel' },
         {
-          text: `Restore (${selectedIds.size})`,
+          text: `Restore (${count})`,
           onPress: async () => {
             try {
               setActionLoading(true);
-              await toolService.bulkRestoreTools(Array.from(selectedIds));
-              Alert.alert('Success', `${selectedIds.size} tool(s) successfully restored.`);
+              setTools(prev => prev.filter(t => !selectedIds.has(t._id)));
+              setSelectedIds(new Set());
+              await toolService.bulkRestoreTools(idsToRestore);
+              Alert.alert('Success', `${count} tool(s) successfully restored.`);
               fetchScrappedTools();
             } catch (err: any) {
+              fetchScrappedTools();
               Alert.alert('Restore Failed', err?.response?.data?.message || err?.message || 'Bulk restore failed.');
             } finally {
               setActionLoading(false);
@@ -223,6 +241,30 @@ export default function ScrapScreen() {
       >
         <TouchableOpacity
           activeOpacity={0.8}
+          onPress={() => setDisposalStatus('all')}
+          style={[
+            styles.tabItem,
+            disposalStatus === 'all' && [
+              styles.tabItemActive,
+              { backgroundColor: theme.surface },
+            ],
+          ]}
+        >
+          <Text
+            style={[
+              styles.tabText,
+              {
+                color: disposalStatus === 'all' ? theme.primary : theme.textSecondary,
+                fontWeight: disposalStatus === 'all' ? '700' : '500',
+              },
+            ]}
+          >
+            All ({statusCounts.all})
+          </Text>
+        </TouchableOpacity>
+
+        <TouchableOpacity
+          activeOpacity={0.8}
           onPress={() => setDisposalStatus('pending')}
           style={[
             styles.tabItem,
@@ -241,7 +283,7 @@ export default function ScrapScreen() {
               },
             ]}
           >
-            Pending Disposal
+            Pending ({statusCounts.pending})
           </Text>
         </TouchableOpacity>
 
@@ -265,31 +307,7 @@ export default function ScrapScreen() {
               },
             ]}
           >
-            Disposed via DC
-          </Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          activeOpacity={0.8}
-          onPress={() => setDisposalStatus('all')}
-          style={[
-            styles.tabItem,
-            disposalStatus === 'all' && [
-              styles.tabItemActive,
-              { backgroundColor: theme.surface },
-            ],
-          ]}
-        >
-          <Text
-            style={[
-              styles.tabText,
-              {
-                color: disposalStatus === 'all' ? theme.primary : theme.textSecondary,
-                fontWeight: disposalStatus === 'all' ? '700' : '500',
-              },
-            ]}
-          >
-            All Items
+            Disposed ({statusCounts.disposed})
           </Text>
         </TouchableOpacity>
       </View>
@@ -629,16 +647,37 @@ export default function ScrapScreen() {
             );
           }}
           ListEmptyComponent={
-            <EmptyState
-              title="No Scrap Records"
-              description={
-                disposalStatus === 'pending'
-                  ? 'No scrapped tools are currently pending disposal.'
-                  : disposalStatus === 'disposed'
-                    ? 'No scrapped tools have been disposed via Delivery Challans yet.'
-                    : 'No tools found in the scrap register.'
-              }
-            />
+            <View style={{ alignItems: 'center', paddingVertical: 20 }}>
+              <EmptyState
+                title="No Scrap Records"
+                description={
+                  disposalStatus === 'pending'
+                    ? (statusCounts.disposed > 0
+                        ? `No scrapped tools are currently pending disposal. (${statusCounts.disposed} tool${statusCounts.disposed > 1 ? 's have' : ' has'} already been disposed via DC)`
+                        : 'No scrapped tools are currently pending disposal.')
+                    : disposalStatus === 'disposed'
+                      ? 'No scrapped tools have been disposed via Delivery Challans yet.'
+                      : 'No tools found in the scrap register.'
+                }
+              />
+              {disposalStatus === 'pending' && statusCounts.disposed > 0 && (
+                <TouchableOpacity
+                  activeOpacity={0.8}
+                  onPress={() => setDisposalStatus('disposed')}
+                  style={{
+                    marginTop: 14,
+                    paddingHorizontal: 16,
+                    paddingVertical: 10,
+                    backgroundColor: theme.primary,
+                    borderRadius: 10,
+                  }}
+                >
+                  <Text style={{ color: '#FFFFFF', fontWeight: '700', fontSize: 13 }}>
+                    View Disposed Tools ({statusCounts.disposed})
+                  </Text>
+                </TouchableOpacity>
+              )}
+            </View>
           }
         />
       )}

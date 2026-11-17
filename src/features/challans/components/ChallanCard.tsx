@@ -2,24 +2,57 @@ import React from "react";
 import { View, Text, TouchableOpacity } from "react-native";
 import {
   FileText,
+  Copy,
   Truck,
   RotateCcw,
-  Calendar,
-  Building2,
-  ChevronRight,
+  RefreshCw,
+  ArrowLeftRight,
   Package,
+  ChevronRight,
+  Compass,
 } from "lucide-react-native";
 import { ChallanRecord } from "../types";
 import { Card } from "@/components/ui/Card";
-import { StatusBadge } from "@/components/common/StatusBadge";
-import { Badge } from "@/components/ui/Badge";
+import { useAppTheme } from "@/context/ThemeContext";
 
 interface ChallanCardProps {
   challan: ChallanRecord;
   onPress: () => void;
 }
 
+function formatChallanDate(dateStr?: string): string {
+  if (!dateStr) return "N/A";
+  try {
+    const d = new Date(dateStr);
+    if (isNaN(d.getTime())) return dateStr;
+    const day = d.getUTCDate().toString().padStart(2, "0");
+    const months = [
+      "Jan",
+      "Feb",
+      "Mar",
+      "Apr",
+      "May",
+      "Jun",
+      "Jul",
+      "Aug",
+      "Sep",
+      "Oct",
+      "Nov",
+      "Dec",
+    ];
+    const month = months[d.getUTCMonth()];
+    const year = d.getUTCFullYear();
+    const hours = d.getUTCHours().toString().padStart(2, "0");
+    const minutes = d.getUTCMinutes().toString().padStart(2, "0");
+    return `${day} ${month} ${year} • ${hours}:${minutes} UTC`;
+  } catch {
+    return dateStr;
+  }
+}
+
 export const ChallanCard: React.FC<ChallanCardProps> = ({ challan, onPress }) => {
+  const { isDark } = useAppTheme();
+
   const isScrap =
     challan.challanType?.toLowerCase() === "scrap" ||
     challan.type?.toLowerCase() === "scrap" ||
@@ -38,127 +71,637 @@ export const ChallanCard: React.FC<ChallanCardProps> = ({ challan, onPress }) =>
     challan.type?.toLowerCase() === "return" ||
     challan.challanNumber?.startsWith("RC");
 
-  const isDelivery =
-    !isScrap &&
-    (challan.challanType?.toLowerCase().includes("delivery") ||
-      challan.type?.toLowerCase().includes("delivery") ||
-      challan.challanNumber?.startsWith("DC"));
+  const isDelivery = !isScrap && !isTransfer && !isReturn;
 
-  // Task 2: Remove badge that says "Delivery (DC)"
+  const isCompleted =
+    challan.status?.toLowerCase() === "completed" ||
+    challan.status?.toLowerCase() === "returned" ||
+    challan.status?.toLowerCase() === "closed";
+
+  // Type Badge configuration
   const typeBadge = isScrap
-    ? { label: "Scrap (SDC)", variant: "destructive" as const }
+    ? {
+        label: "Scrap (SDC)",
+        bg: isDark ? "rgba(225, 29, 72, 0.15)" : "#FFF1F2",
+        border: isDark ? "rgba(225, 29, 72, 0.3)" : "#FECDD3",
+        text: "#E11D48",
+      }
     : isTransfer
-    ? { label: "Transfer (STC)", variant: "warning" as const }
+    ? {
+        label: "Transfer (STC)",
+        bg: isDark ? "rgba(217, 119, 6, 0.15)" : "#FFFBEB",
+        border: isDark ? "rgba(217, 119, 6, 0.3)" : "#FDE68A",
+        text: "#D97706",
+      }
     : isReturn
-    ? { label: "Return (RC)", variant: "success" as const }
-    : null;
+    ? {
+        label: "Return (RC)",
+        bg: isDark ? "rgba(5, 150, 105, 0.15)" : "#ECFDF5",
+        border: isDark ? "rgba(5, 150, 105, 0.3)" : "#A7F3D0",
+        text: "#059669",
+      }
+    : {
+        label: "Delivery (DC)",
+        bg: isDark ? "rgba(37, 99, 235, 0.15)" : "#EFF6FF",
+        border: isDark ? "rgba(37, 99, 235, 0.3)" : "#BFDBFE",
+        text: "#2563EB",
+      };
+
+  // Header icon style
+  const iconConfig = isScrap
+    ? {
+        bg: isDark ? "rgba(225, 29, 72, 0.15)" : "#FFF1F2",
+        border: isDark ? "rgba(225, 29, 72, 0.25)" : "#FFE4E6",
+        color: "#E11D48",
+        Icon: FileText,
+      }
+    : isTransfer
+    ? {
+        bg: isDark ? "rgba(217, 119, 6, 0.15)" : "#FFFBEB",
+        border: isDark ? "rgba(217, 119, 6, 0.25)" : "#FEF3C7",
+        color: "#D97706",
+        Icon: ArrowLeftRight,
+      }
+    : isReturn
+    ? {
+        bg: isDark ? "rgba(5, 150, 105, 0.15)" : "#ECFDF5",
+        border: isDark ? "rgba(5, 150, 105, 0.25)" : "#D1FAE5",
+        color: "#059669",
+        Icon: RefreshCw,
+      }
+    : {
+        bg: isDark ? "rgba(37, 99, 235, 0.15)" : "#EFF6FF",
+        border: isDark ? "rgba(37, 99, 235, 0.25)" : "#DBEAFE",
+        color: "#2563EB",
+        Icon: Truck,
+      };
+
+  // Extract source & destination for Transfer Challans
+  let transferSource = challan.storeName || "Origin Store";
+  let transferDest = challan.vendor?.name || "Destination Store";
+  if (isTransfer && challan.remarks) {
+    const match = challan.remarks.match(/Transfer from (.*?) to (.*)/i);
+    if (match) {
+      transferSource = match[1]?.trim() || transferSource;
+      transferDest = match[2]?.trim() || transferDest;
+    }
+  }
+
+  const lineItemsCount = challan.items?.length || 0;
+  const dispatchedCount = challan.toolCount || lineItemsCount || 0;
+  const returnedCount = challan.returnedCount ?? (isCompleted ? dispatchedCount : 0);
+
+  const vendorName =
+    challan.vendor?.name ||
+    challan.subcontractorName ||
+    challan.storeName ||
+    "L&T Vendor";
+  const vendorCode =
+    challan.vendor?.vendorCode ||
+    challan.vendorCode ||
+    (challan.vendor as any)?.code ||
+    null;
 
   return (
-    <Card className="p-4 mb-3">
+    <Card
+      style={{
+        backgroundColor: isDark ? "#1E1E1E" : "#FFFFFF",
+        borderRadius: 16,
+        borderWidth: 1,
+        borderColor: isDark ? "#2E2E33" : "#F1F5F9",
+        padding: 14,
+        marginBottom: 12,
+        shadowColor: "#000",
+        shadowOffset: { width: 0, height: 1 },
+        shadowOpacity: 0.03,
+        shadowRadius: 3,
+        elevation: 1,
+      }}
+    >
       <TouchableOpacity activeOpacity={0.75} onPress={onPress}>
         {/* Header: Icon, Number, Type Badge & Status */}
-        <View className="flex-row items-start justify-between mb-2">
-          <View className="flex-row items-center flex-1 mr-2">
+        <View
+          style={{
+            flexDirection: "row",
+            alignItems: "flex-start",
+            justifyContent: "space-between",
+          }}
+        >
+          <View
+            style={{
+              flexDirection: "row",
+              alignItems: "center",
+              flex: 1,
+              marginRight: 8,
+            }}
+          >
+            {/* Squircle Type Icon */}
             <View
-              className={`w-10 h-10 rounded-xl items-center justify-center mr-3 ${
-                isScrap
-                  ? "bg-red-50 dark:bg-red-950/60"
-                  : isTransfer
-                  ? "bg-amber-50 dark:bg-amber-950/60"
-                  : isReturn
-                  ? "bg-emerald-50 dark:bg-emerald-950/60"
-                  : "bg-blue-50 dark:bg-blue-950/60"
-              }`}
+              style={{
+                width: 38,
+                height: 38,
+                borderRadius: 12,
+                backgroundColor: iconConfig.bg,
+                borderWidth: 1,
+                borderColor: iconConfig.border,
+                alignItems: "center",
+                justifyContent: "center",
+                marginRight: 10,
+              }}
             >
-              {isScrap ? (
-                <FileText size={20} color="#DC2626" />
-              ) : isTransfer ? (
-                <Truck size={20} color="#D97706" />
-              ) : isReturn ? (
-                <RotateCcw size={20} color="#10B981" />
-              ) : (
-                <Truck size={20} color="#2563EB" />
-              )}
+              <iconConfig.Icon size={18} color={iconConfig.color} />
             </View>
 
-            <View className="flex-1">
-              <View className="flex-row items-center gap-1.5 flex-wrap">
+            {/* Challan Number + Badge + Date */}
+            <View style={{ flex: 1 }}>
+              <View
+                style={{
+                  flexDirection: "row",
+                  alignItems: "center",
+                  flexWrap: "wrap",
+                  gap: 6,
+                }}
+              >
                 <Text
-                  className="text-base font-bold text-slate-900 dark:text-white"
+                  style={{
+                    fontSize: 14.5,
+                    fontWeight: "700",
+                    color: isDark ? "#FFFFFF" : "#0F172A",
+                  }}
                   numberOfLines={1}
                 >
                   {challan.challanNumber || `CH-${challan._id.substring(0, 6)}`}
                 </Text>
-                {typeBadge && (
-                  <Badge
-                    label={typeBadge.label}
-                    variant={typeBadge.variant}
-                    size="sm"
-                  />
-                )}
+
+                <View
+                  style={{
+                    backgroundColor: typeBadge.bg,
+                    borderWidth: 1,
+                    borderColor: typeBadge.border,
+                    borderRadius: 6,
+                    paddingHorizontal: 6,
+                    paddingVertical: 1.5,
+                  }}
+                >
+                  <Text
+                    style={{
+                      fontSize: 10,
+                      fontWeight: "700",
+                      color: typeBadge.text,
+                    }}
+                  >
+                    {typeBadge.label}
+                  </Text>
+                </View>
               </View>
 
-              <Text className="text-[11px] text-slate-400 font-mono">
-                {challan.challanDate ? `Date: ${challan.challanDate}` : `ID: ${challan._id.substring(challan._id.length - 6).toUpperCase()}`}
+              <Text
+                style={{
+                  fontSize: 10.5,
+                  color: "#94A3B8",
+                  marginTop: 2,
+                  fontWeight: "500",
+                }}
+              >
+                {formatChallanDate(challan.challanDate || challan.createdAt)}
               </Text>
             </View>
           </View>
 
-          <StatusBadge status={challan.status || "Active"} size="sm" />
+          {/* Status Badge */}
+          <View
+            style={{
+              flexDirection: "row",
+              alignItems: "center",
+              gap: 4,
+              backgroundColor: isCompleted
+                ? isDark
+                  ? "rgba(5, 150, 105, 0.15)"
+                  : "#ECFDF5"
+                : isDark
+                ? "rgba(37, 99, 235, 0.15)"
+                : "#EFF6FF",
+              borderWidth: 1,
+              borderColor: isCompleted
+                ? isDark
+                  ? "rgba(5, 150, 105, 0.3)"
+                  : "#A7F3D0"
+                : isDark
+                ? "rgba(37, 99, 235, 0.3)"
+                : "#BFDBFE",
+              borderRadius: 14,
+              paddingHorizontal: 8,
+              paddingVertical: 3,
+            }}
+          >
+            <View
+              style={{
+                width: 5,
+                height: 5,
+                borderRadius: 2.5,
+                backgroundColor: isCompleted ? "#059669" : "#2563EB",
+              }}
+            />
+            <Text
+              style={{
+                fontSize: 10.5,
+                fontWeight: "700",
+                color: isCompleted ? "#059669" : "#2563EB",
+              }}
+            >
+              {isCompleted ? "Completed" : "Active"}
+            </Text>
+          </View>
         </View>
 
-        {/* Vendor & Store Info */}
-        <View className="bg-slate-50 dark:bg-slate-800/50 rounded-xl p-3 mb-2.5 gap-1.5 border border-slate-100 dark:border-slate-800">
-          <View className="flex-row items-center justify-between">
-            <View className="flex-row items-center flex-1 mr-2">
-              <Building2 size={12} color="#64748B" className="mr-1.5" />
-              <Text className="text-xs text-slate-500 mr-1">Vendor/Site:</Text>
-              <Text className="text-xs font-semibold text-slate-800 dark:text-slate-200" numberOfLines={1}>
-                {challan.vendor?.name || "L&T Contractor / Vendor"}
-              </Text>
-            </View>
+        {/* Inset Details Box */}
+        <View
+          style={{
+            backgroundColor: isDark ? "#262626" : "#F8FAFC",
+            borderRadius: 12,
+            padding: 10,
+            marginTop: 10,
+            borderWidth: 1,
+            borderColor: isDark ? "#333333" : "#F1F5F9",
+            gap: 8,
+          }}
+        >
+          {isTransfer ? (
+            /* Store Transfer Card Layout */
+            <>
+              {/* Route Header */}
+              <View
+                style={{
+                  flexDirection: "row",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                }}
+              >
+                <View style={{ flexDirection: "row", alignItems: "center" }}>
+                  <Compass size={13} color="#94A3B8" />
+                  <Text
+                    style={{
+                      fontSize: 11.5,
+                      color: "#64748B",
+                      fontWeight: "500",
+                      marginLeft: 6,
+                    }}
+                  >
+                    Transfer Route
+                  </Text>
+                </View>
 
-            {challan.vendor?.vendorCode && (
-              <Text className="text-[10px] font-mono text-slate-400">
-                {challan.vendor.vendorCode}
-              </Text>
-            )}
-          </View>
+                <View
+                  style={{
+                    backgroundColor: isDark ? "rgba(217, 119, 6, 0.15)" : "#FEF3C7",
+                    borderRadius: 5,
+                    paddingHorizontal: 6,
+                    paddingVertical: 2,
+                  }}
+                >
+                  <Text
+                    style={{
+                      fontSize: 9.5,
+                      fontWeight: "800",
+                      color: isDark ? "#FCD34D" : "#B45309",
+                    }}
+                  >
+                    STORE-TRANSFER
+                  </Text>
+                </View>
+              </View>
 
-          {/* Tools item count summary */}
-          <View className="flex-row items-center justify-between pt-1 border-t border-slate-200/50 dark:border-slate-700/50">
-            <View className="flex-row items-center gap-1">
-              <Package size={12} color="#4F46E5" />
-              <Text className="text-xs font-semibold text-slate-700 dark:text-slate-300">
-                Items Dispatched: {challan.toolCount || challan.items?.length || 0}
-              </Text>
-            </View>
+              {/* Source -> Destination Pills */}
+              <View
+                style={{
+                  flexDirection: "row",
+                  alignItems: "center",
+                  gap: 6,
+                  paddingVertical: 2,
+                }}
+              >
+                <View
+                  style={{
+                    backgroundColor: isDark ? "#1E1E1E" : "#FFFFFF",
+                    borderWidth: 1,
+                    borderColor: isDark ? "#333333" : "#E2E8F0",
+                    borderRadius: 6,
+                    paddingHorizontal: 8,
+                    paddingVertical: 4,
+                  }}
+                >
+                  <Text
+                    style={{
+                      fontSize: 11,
+                      fontWeight: "600",
+                      color: isDark ? "#FFFFFF" : "#0F172A",
+                    }}
+                  >
+                    {transferSource}
+                  </Text>
+                </View>
 
-            {(challan.returnedCount ?? 0) > 0 && (
-              <Text className="text-[11px] text-emerald-600 dark:text-emerald-400 font-semibold">
-                Returned: {challan.returnedCount}
-              </Text>
-            )}
+                <Text
+                  style={{
+                    fontSize: 13,
+                    fontWeight: "bold",
+                    color: "#EA580C",
+                  }}
+                >
+                  →
+                </Text>
 
-            {(challan.missingCount ?? 0) > 0 && (
-              <Text className="text-[11px] text-red-600 dark:text-red-400 font-semibold">
-                Missing: {challan.missingCount}
-              </Text>
-            )}
-          </View>
+                <View
+                  style={{
+                    backgroundColor: isDark ? "#1E1E1E" : "#FFFFFF",
+                    borderWidth: 1,
+                    borderColor: isDark ? "#333333" : "#E2E8F0",
+                    borderRadius: 6,
+                    paddingHorizontal: 8,
+                    paddingVertical: 4,
+                  }}
+                >
+                  <Text
+                    style={{
+                      fontSize: 11,
+                      fontWeight: "600",
+                      color: isDark ? "#FFFFFF" : "#0F172A",
+                    }}
+                  >
+                    {transferDest}
+                  </Text>
+                </View>
+              </View>
+
+              {/* Items Dispatched */}
+              <View
+                style={{
+                  flexDirection: "row",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                }}
+              >
+                <View style={{ flexDirection: "row", alignItems: "center" }}>
+                  <Package size={13} color="#94A3B8" />
+                  <Text
+                    style={{
+                      fontSize: 11.5,
+                      color: "#64748B",
+                      fontWeight: "500",
+                      marginLeft: 6,
+                    }}
+                  >
+                    Items Dispatched
+                  </Text>
+                </View>
+
+                <Text
+                  style={{
+                    fontSize: 12,
+                    fontWeight: "700",
+                    color: isDark ? "#FFFFFF" : "#0F172A",
+                  }}
+                >
+                  {dispatchedCount} {dispatchedCount === 1 ? "Item" : "Items"}
+                </Text>
+              </View>
+            </>
+          ) : isReturn ? (
+            /* Return Challan Layout */
+            <>
+              {/* Vendor / Site */}
+              <View
+                style={{
+                  flexDirection: "row",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                }}
+              >
+                <View style={{ flexDirection: "row", alignItems: "center" }}>
+                  <FileText size={13} color="#94A3B8" />
+                  <Text
+                    style={{
+                      fontSize: 11.5,
+                      color: "#64748B",
+                      fontWeight: "500",
+                      marginLeft: 6,
+                    }}
+                  >
+                    Vendor / Site
+                  </Text>
+                </View>
+
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                  <Text
+                    style={{
+                      fontSize: 12,
+                      fontWeight: "700",
+                      color: isDark ? "#FFFFFF" : "#0F172A",
+                    }}
+                    numberOfLines={1}
+                  >
+                    {vendorName}
+                  </Text>
+
+                  {vendorCode ? (
+                    <View
+                      style={{
+                        backgroundColor: isDark
+                          ? "rgba(5, 150, 105, 0.15)"
+                          : "#DCFCE7",
+                        borderRadius: 5,
+                        paddingHorizontal: 6,
+                        paddingVertical: 1.5,
+                      }}
+                    >
+                      <Text
+                        style={{
+                          fontSize: 9.5,
+                          fontWeight: "700",
+                          color: isDark ? "#6EE7B7" : "#15803D",
+                        }}
+                      >
+                        {vendorCode}
+                      </Text>
+                    </View>
+                  ) : null}
+                </View>
+              </View>
+
+              {/* Dual Counter Box (Dispatched / Returned) */}
+              <View
+                style={{
+                  backgroundColor: isDark ? "#1E1E1E" : "#FFFFFF",
+                  borderWidth: 1,
+                  borderColor: isDark ? "#333333" : "#E2E8F0",
+                  borderRadius: 8,
+                  paddingHorizontal: 12,
+                  paddingVertical: 6,
+                  flexDirection: "row",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                }}
+              >
+                <Text style={{ fontSize: 11, color: "#64748B" }}>
+                  Dispatched:{" "}
+                  <Text
+                    style={{
+                      fontWeight: "700",
+                      color: isDark ? "#FFFFFF" : "#0F172A",
+                      fontSize: 12,
+                    }}
+                  >
+                    {dispatchedCount}
+                  </Text>
+                </Text>
+
+                <Text style={{ fontSize: 11, color: "#059669" }}>
+                  Returned:{" "}
+                  <Text
+                    style={{
+                      fontWeight: "700",
+                      color: "#059669",
+                      fontSize: 12,
+                    }}
+                  >
+                    {returnedCount}
+                  </Text>
+                </Text>
+              </View>
+            </>
+          ) : (
+            /* Delivery & Scrap Challan Layout */
+            <>
+              {/* Vendor / Site */}
+              <View
+                style={{
+                  flexDirection: "row",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                }}
+              >
+                <View style={{ flexDirection: "row", alignItems: "center" }}>
+                  <FileText size={13} color="#94A3B8" />
+                  <Text
+                    style={{
+                      fontSize: 11.5,
+                      color: "#64748B",
+                      fontWeight: "500",
+                      marginLeft: 6,
+                    }}
+                  >
+                    Vendor / Site
+                  </Text>
+                </View>
+
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                  <Text
+                    style={{
+                      fontSize: 12,
+                      fontWeight: "700",
+                      color: isDark ? "#FFFFFF" : "#0F172A",
+                    }}
+                    numberOfLines={1}
+                  >
+                    {vendorName}
+                  </Text>
+
+                  {vendorCode ? (
+                    <View
+                      style={{
+                        backgroundColor: isDark
+                          ? "rgba(37, 99, 235, 0.15)"
+                          : "#F1F5F9",
+                        borderWidth: 1,
+                        borderColor: isDark
+                          ? "rgba(37, 99, 235, 0.3)"
+                          : "#E2E8F0",
+                        borderRadius: 5,
+                        paddingHorizontal: 5,
+                        paddingVertical: 1,
+                      }}
+                    >
+                      <Text
+                        style={{
+                          fontSize: 9.5,
+                          fontWeight: "700",
+                          color: isDark ? "#93C5FD" : "#475569",
+                        }}
+                      >
+                        {vendorCode}
+                      </Text>
+                    </View>
+                  ) : null}
+                </View>
+              </View>
+
+              {/* Items Dispatched */}
+              <View
+                style={{
+                  flexDirection: "row",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                }}
+              >
+                <View style={{ flexDirection: "row", alignItems: "center" }}>
+                  <Package size={13} color="#94A3B8" />
+                  <Text
+                    style={{
+                      fontSize: 11.5,
+                      color: "#64748B",
+                      fontWeight: "500",
+                      marginLeft: 6,
+                    }}
+                  >
+                    Items Dispatched
+                  </Text>
+                </View>
+
+                <Text
+                  style={{
+                    fontSize: 12,
+                    fontWeight: "700",
+                    color: isDark ? "#FFFFFF" : "#0F172A",
+                  }}
+                >
+                  {dispatchedCount} {dispatchedCount === 1 ? "Item" : "Items"}
+                </Text>
+              </View>
+            </>
+          )}
         </View>
 
-        {/* Footer Action */}
-        <View className="flex-row items-center justify-between pt-1">
-          <Text className="text-xs text-slate-400 font-medium">
-            {challan.items?.length || 0} line items
+        {/* Footer: Line Items & View Details CTA */}
+        <View
+          style={{
+            flexDirection: "row",
+            alignItems: "center",
+            justifyContent: "space-between",
+            marginTop: 10,
+          }}
+        >
+          <Text
+            style={{
+              fontSize: 11,
+              color: "#94A3B8",
+              fontWeight: "500",
+            }}
+          >
+            {lineItemsCount} {lineItemsCount === 1 ? "line item" : "line items"}
           </Text>
 
-          <View className="flex-row items-center">
-            <Text className="text-xs font-semibold text-indigo-600 dark:text-indigo-400 mr-1">
+          <View style={{ flexDirection: "row", alignItems: "center" }}>
+            <Text
+              style={{
+                fontSize: 11.5,
+                fontWeight: "700",
+                color: "#2563EB",
+                marginRight: 2,
+              }}
+            >
               View Challan Details
             </Text>
-            <ChevronRight size={14} color="#4F46E5" />
+            <ChevronRight size={13} color="#2563EB" />
           </View>
         </View>
       </TouchableOpacity>

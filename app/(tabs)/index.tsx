@@ -22,6 +22,10 @@ import {
   BarChart3,
   Calendar,
   Zap,
+  LayoutDashboard,
+  Wrench,
+  ArrowUpRight,
+  Layers,
 } from "lucide-react-native";
 import { useSidebarStore } from "@/store/sidebarStore";
 import { useAppTheme } from "@/context/ThemeContext";
@@ -241,65 +245,122 @@ export default function DashboardScreen() {
             />
           }
         >
-          {/* Executive Overview Hero Banner (Compact & Sleek) */}
-           {/* <View
+          {/* Executive Command Center Hero Header */}
+          <View
             style={{
-              backgroundColor: isDark ? "#1E293B" : "#FFFFFF",
-              borderRadius: 16,
-              padding: 14,
-              marginBottom: 14,
-              borderWidth: 1,
-              borderColor: isDark ? "#334155" : "#E2E8F0",
-              ...Platform.select({
-                web: { boxShadow: "0 2px 6px -1px rgba(15, 23, 42, 0.05)" },
-                default: { elevation: 1 },
-              }),
+              flexDirection: "row",
+              alignItems: "center",
+              justifyContent: "space-between",
+              paddingBottom: 10,
+              marginBottom: 8,
+              borderBottomWidth: 1,
+              borderColor: isDark ? "#2E2E33" : "#E2E8F0",
             }}
           >
-            <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 4 }}>
-              <View style={{ flexDirection: "row", alignItems: "center", gap: 5 }}>
-                <Calendar size={12} color={theme.textSecondary} />
-                <Text style={{ fontSize: 11, fontWeight: "600", color: theme.textSecondary }}>
-                  {formattedDate}
-                </Text>
+            {/* Title & Tag */}
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flex: 1, marginRight: 6 }}>
+              <View
+                style={{
+                  width: 32,
+                  height: 32,
+                  borderRadius: 10,
+                  backgroundColor: "#4F46E5",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  shadowColor: "#4F46E5",
+                  shadowOffset: { width: 0, height: 1 },
+                  shadowOpacity: 0.3,
+                  shadowRadius: 2,
+                  elevation: 2,
+                }}
+              >
+                <LayoutDashboard size={16} color="#FFFFFF" />
               </View>
 
-              <View
+              <View style={{ flex: 1 }}>
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 5, flexWrap: "wrap" }}>
+                  <Text
+                    style={{
+                      fontSize: 13,
+                      fontWeight: "800",
+                      color: isDark ? "#FFFFFF" : "#0F172A",
+                      letterSpacing: -0.2,
+                    }}
+                    numberOfLines={1}
+                  >
+                    Equipment Management Center
+                  </Text>
+                  <View
+                    style={{
+                      backgroundColor: isDark ? "rgba(37, 99, 235, 0.2)" : "#EFF6FF",
+                      borderWidth: 1,
+                      borderColor: isDark ? "rgba(37, 99, 235, 0.35)" : "#BFDBFE",
+                      borderRadius: 10,
+                      paddingHorizontal: 5,
+                      paddingVertical: 1,
+                    }}
+                  >
+                    <Text
+                      style={{
+                        fontSize: 8,
+                        fontWeight: "800",
+                        color: isDark ? "#93C5FD" : "#2563EB",
+                        letterSpacing: 0.5,
+                      }}
+                    >
+                      L&T COMMAND
+                    </Text>
+                  </View>
+                </View>
+              </View>
+            </View>
+
+            {/* Quick Header Actions */}
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 5 }}>
+              <TouchableOpacity
+                activeOpacity={0.7}
+                onPress={() => router.push("/(tabs)/tools" as any)}
                 style={{
                   flexDirection: "row",
                   alignItems: "center",
-                  gap: 4,
-                  backgroundColor: isDark ? "rgba(5, 150, 105, 0.2)" : "#ECFDF5",
-                  paddingHorizontal: 7,
-                  paddingVertical: 2,
-                  borderRadius: 10,
+                  gap: 3,
+                  backgroundColor: isDark ? "rgba(37, 99, 235, 0.15)" : "#EFF6FF",
                   borderWidth: 1,
-                  borderColor: isDark ? "#065F46" : "#A7F3D0",
+                  borderColor: isDark ? "rgba(37, 99, 235, 0.3)" : "#BFDBFE",
+                  paddingHorizontal: 7,
+                  paddingVertical: 4,
+                  borderRadius: 8,
                 }}
               >
-                <View style={{ width: 5, height: 5, borderRadius: 2.5, backgroundColor: "#10B981" }} />
-                <Text style={{ fontSize: 9.5, fontWeight: "700", color: "#059669" }}>
-                  Live Telemetry
+                <Wrench size={10} color="#2563EB" />
+                <Text style={{ fontSize: 9.5, fontWeight: "700", color: "#2563EB" }}>
+                  Inventory
                 </Text>
-              </View>
-            </View>
+                <ArrowUpRight size={9} color="#2563EB" />
+              </TouchableOpacity>
 
-            <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "baseline" }}>
-              <Text
+              <TouchableOpacity
+                activeOpacity={0.7}
+                onPress={() => router.push("/settings/reports" as any)}
                 style={{
-                  fontSize: 18,
-                  fontWeight: "900",
-                  color: theme.text,
-                  letterSpacing: -0.4,
+                  flexDirection: "row",
+                  alignItems: "center",
+                  gap: 3,
+                  backgroundColor: isDark ? "#262626" : "#F8FAFC",
+                  borderWidth: 1,
+                  borderColor: isDark ? "#333333" : "#E2E8F0",
+                  paddingHorizontal: 7,
+                  paddingVertical: 4,
+                  borderRadius: 8,
                 }}
               >
-                Operations Dashboard
-              </Text>
-              <Text style={{ fontSize: 11, fontWeight: "700", color: theme.primary }}>
-                {data.summaryCards.totalTools || 0} Assets
-              </Text>
+                <Layers size={10} color={isDark ? "#94A3B8" : "#64748B"} />
+                <Text style={{ fontSize: 9.5, fontWeight: "700", color: isDark ? "#CBD5E1" : "#475569" }}>
+                  Reports
+                </Text>
+              </TouchableOpacity>
             </View>
-          </View> */}
+          </View>
 
           {/* 6 Equipment Metrics Count Cards (Non-clickable static overview) */}
           <SummaryCards data={data.summaryCards} />

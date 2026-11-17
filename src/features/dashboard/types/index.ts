@@ -81,6 +81,8 @@ export interface AlertItem {
   message: string;
   toolId?: string;
   toolDbId?: string;
+  project?: any;
+  store?: any;
   date: string;
 }
 

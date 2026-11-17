@@ -6,16 +6,16 @@ import {
   RefreshControl,
   TouchableOpacity,
   ScrollView,
+  TextInput,
 } from "react-native";
 import { useRouter } from "expo-router";
 import { useFocusEffect } from "@react-navigation/native";
-import { Truck, Plus } from "lucide-react-native";
+import { Search, X, SlidersHorizontal } from "lucide-react-native";
 import { ScreenWrapper } from "@/components/layout/ScreenWrapper";
 import { useAppTheme } from "@/context/ThemeContext";
 import { challanService } from "@/features/challans/services/challanService";
 import { ChallanRecord } from "@/features/challans/types";
 import { ChallanCard } from "@/features/challans/components/ChallanCard";
-import { SearchBar } from "@/components/common/SearchBar";
 import { Loader } from "@/components/ui/Loader";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { ErrorState } from "@/components/ui/ErrorState";
@@ -24,7 +24,7 @@ import { useAuthStore } from "@/features/auth/store/authStore";
 export default function ChallanHistoryScreen() {
   const router = useRouter();
   const { user } = useAuthStore();
-  const { theme } = useAppTheme();
+  const { theme, isDark } = useAppTheme();
 
   const [challans, setChallans] = useState<ChallanRecord[]>([]);
   const [loading, setLoading] = useState(true);
@@ -121,33 +121,92 @@ export default function ChallanHistoryScreen() {
     <ScreenWrapper
       title="Challan Register"
       subtitle={`${challans.length} Movement Records`}
-      showBackButton={true}
+      showBack={true}
       requiredPage="/challans"
+      rightAction={
+        <TouchableOpacity
+          activeOpacity={0.7}
+          style={{
+            width: 38,
+            height: 38,
+            borderRadius: 12,
+            backgroundColor: isDark ? "#262626" : "#FFFFFF",
+            borderWidth: 1,
+            borderColor: isDark ? "#333333" : "#E2E8F0",
+            alignItems: "center",
+            justifyContent: "center",
+          }}
+        >
+          <SlidersHorizontal size={17} color={isDark ? "#FFFFFF" : "#334155"} />
+        </TouchableOpacity>
+      }
     >
-      {/* Search Bar & Filter Chips */}
+      {/* Search Bar */}
       <View
         style={{
           paddingHorizontal: 16,
-          paddingVertical: 10,
-          backgroundColor: theme.surface,
-          borderBottomWidth: 1,
-          borderColor: theme.border,
+          paddingTop: 12,
+          paddingBottom: 8,
+          backgroundColor: isDark ? "#181818" : "#FFFFFF",
         }}
       >
-        <SearchBar
-          value={searchQuery}
-          onChangeText={setSearchQuery}
-          placeholder="Search by challan #, vendor, project..."
-          style={{ marginBottom: 10 }}
-        />
+        <View
+          style={{
+            flexDirection: "row",
+            alignItems: "center",
+            backgroundColor: isDark ? "#1E1E1E" : "#FFFFFF",
+            borderWidth: 1,
+            borderColor: isDark ? "#2E2E33" : "#E2E8F0",
+            borderRadius: 12,
+            paddingHorizontal: 12,
+            height: 40,
+          }}
+        >
+          <Search size={16} color="#94A3B8" style={{ marginRight: 8 }} />
+          <TextInput
+            value={searchQuery}
+            onChangeText={setSearchQuery}
+            placeholder="Search by challan #, vendor, project..."
+            placeholderTextColor="#94A3B8"
+            style={{
+              flex: 1,
+              fontSize: 12.5,
+              color: isDark ? "#FFFFFF" : "#0F172A",
+              height: "100%",
+            }}
+          />
+          {searchQuery.length > 0 && (
+            <TouchableOpacity onPress={() => setSearchQuery("")} style={{ padding: 4 }}>
+              <X size={14} color="#64748B" />
+            </TouchableOpacity>
+          )}
+        </View>
+      </View>
 
+      {/* Filter Pills Row */}
+      <View
+        style={{
+          backgroundColor: isDark ? "#181818" : "#FFFFFF",
+          paddingBottom: 10,
+          borderBottomWidth: 1,
+          borderColor: isDark ? "#2E2E33" : "#F1F5F9",
+        }}
+      >
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
-          contentContainerStyle={{ flexDirection: "row", gap: 8, paddingRight: 16 }}
+          contentContainerStyle={{
+            flexDirection: "row",
+            gap: 8,
+            paddingHorizontal: 16,
+            alignItems: "center",
+          }}
         >
           {typeOptions.map((t) => {
             const isSelected = typeFilter === t.key;
+            const count = t.key === "All" ? challans.length : undefined;
+            const label = count !== undefined ? `${t.label} (${count})` : t.label;
+
             return (
               <TouchableOpacity
                 key={t.key}
@@ -155,21 +214,33 @@ export default function ChallanHistoryScreen() {
                 onPress={() => setTypeFilter(t.key)}
                 style={{
                   paddingHorizontal: 14,
-                  paddingVertical: 6,
-                  borderRadius: 10,
-                  backgroundColor: isSelected ? theme.primary : theme.isDark ? "#1E293B" : "#F1F5F9",
+                  paddingVertical: 6.5,
+                  borderRadius: 20,
+                  backgroundColor: isSelected
+                    ? "#2563EB"
+                    : isDark
+                    ? "#262626"
+                    : "#FFFFFF",
                   borderWidth: 1,
-                  borderColor: isSelected ? theme.primary : theme.border,
+                  borderColor: isSelected
+                    ? "#2563EB"
+                    : isDark
+                    ? "#333333"
+                    : "#E2E8F0",
                 }}
               >
                 <Text
                   style={{
                     fontSize: 12,
-                    fontWeight: "600",
-                    color: isSelected ? "#FFFFFF" : theme.textSecondary,
+                    fontWeight: isSelected ? "700" : "600",
+                    color: isSelected
+                      ? "#FFFFFF"
+                      : isDark
+                      ? "#94A3B8"
+                      : "#64748B",
                   }}
                 >
-                  {t.label}
+                  {label}
                 </Text>
               </TouchableOpacity>
             );
@@ -193,7 +264,7 @@ export default function ChallanHistoryScreen() {
         <FlatList
           data={filteredChallans}
           keyExtractor={(item) => item._id}
-          contentContainerStyle={{ padding: 16, paddingBottom: 80 }}
+          contentContainerStyle={{ padding: 14, paddingBottom: 80 }}
           showsVerticalScrollIndicator={false}
           refreshControl={
             <RefreshControl

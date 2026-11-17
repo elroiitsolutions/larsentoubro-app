@@ -265,9 +265,18 @@ export const SelectedToolsModal: React.FC<SelectedToolsModalProps> = ({
     );
   };
 
+  const deleteDisabled = hasNonDeletableTool || printedCount > 0;
+
   const handleDeleteClick = () => {
     if (!isAdmin) {
       Alert.alert("Access Restricted", "Only administrators can delete equipment.");
+      return;
+    }
+    if (printedCount > 0) {
+      Alert.alert(
+        "Action Blocked",
+        `Cannot delete: ${printedCount} selected tool(s) are Printed. Only unprinted tools can be moved to Trash.\n\nUse "Unprint" first or move them to "Scrap".`
+      );
       return;
     }
     if (hasNonDeletableTool) {
@@ -648,22 +657,22 @@ export const SelectedToolsModal: React.FC<SelectedToolsModalProps> = ({
                   {/* 8. Delete Selected (Admin Only) */}
                   {isAdmin && (
                     <TouchableOpacity
-                      activeOpacity={hasNonDeletableTool ? 0.9 : 0.7}
+                      activeOpacity={deleteDisabled ? 0.9 : 0.7}
                       onPress={handleDeleteClick}
                       className={`w-full h-11 rounded-2xl flex-row items-center justify-center gap-2 border ${
-                        hasNonDeletableTool
+                        deleteDisabled
                           ? "border-slate-200 dark:border-slate-800 bg-slate-100/50 dark:bg-[#1E1E1E] opacity-40"
                           : "border-rose-300 dark:border-rose-900 bg-rose-50/20 dark:bg-rose-950/20"
                       }`}
                     >
                       <Trash2
                         size={16}
-                        color={hasNonDeletableTool ? "#94A3B8" : "#E11D48"}
+                        color={deleteDisabled ? "#94A3B8" : "#E11D48"}
                         strokeWidth={2}
                       />
                       <Text
                         className={`text-xs font-bold ${
-                          hasNonDeletableTool
+                          deleteDisabled
                             ? "text-slate-400 dark:text-slate-500"
                             : "text-rose-600 dark:text-rose-400"
                         }`}

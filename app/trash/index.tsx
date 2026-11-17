@@ -103,10 +103,17 @@ export default function TrashScreen() {
   const handleRestore = async (id: string, name?: string) => {
     try {
       setActionLoading(true);
+      setTools(prev => prev.filter(t => t._id !== id));
+      setSelectedIds(prev => {
+        const next = new Set(prev);
+        next.delete(id);
+        return next;
+      });
       await toolService.restoreTool(id);
       Alert.alert('Restored', `"${name || 'Tool'}" has been restored to the active catalog.`);
       fetchTrash();
     } catch (err: any) {
+      fetchTrash();
       Alert.alert('Error', err?.response?.data?.message || err?.message || 'Failed to restore tool.');
     } finally {
       setActionLoading(false);
@@ -125,10 +132,17 @@ export default function TrashScreen() {
           onPress: async () => {
             try {
               setActionLoading(true);
+              setTools(prev => prev.filter(t => t._id !== id));
+              setSelectedIds(prev => {
+                const next = new Set(prev);
+                next.delete(id);
+                return next;
+              });
               await toolService.permanentDeleteTool(id);
               Alert.alert('Deleted', 'Tool permanently deleted from database.');
               fetchTrash();
             } catch (err: any) {
+              fetchTrash();
               Alert.alert('Error', err?.response?.data?.message || err?.message || 'Permanent deletion failed.');
             } finally {
               setActionLoading(false);
@@ -143,6 +157,7 @@ export default function TrashScreen() {
   const handleBulkRestore = async () => {
     if (selectedIds.size === 0) return;
     const count = selectedIds.size;
+    const idsToRestore = Array.from(selectedIds);
 
     Alert.alert(
       'Bulk Restore',
@@ -154,11 +169,13 @@ export default function TrashScreen() {
           onPress: async () => {
             try {
               setActionLoading(true);
-              const res = await toolService.bulkRestoreTools(Array.from(selectedIds));
-              Alert.alert('Success', res?.message || `${count} tools restored successfully.`);
+              setTools(prev => prev.filter(t => !selectedIds.has(t._id)));
               setSelectedIds(new Set());
+              const res = await toolService.bulkRestoreTools(idsToRestore);
+              Alert.alert('Success', res?.message || `${count} tools restored successfully.`);
               fetchTrash();
             } catch (err: any) {
+              fetchTrash();
               Alert.alert('Error', err?.response?.data?.message || err?.message || 'Bulk restore failed.');
             } finally {
               setActionLoading(false);
@@ -172,6 +189,7 @@ export default function TrashScreen() {
   const handleBulkPermanentDelete = () => {
     if (selectedIds.size === 0) return;
     const count = selectedIds.size;
+    const idsToDelete = Array.from(selectedIds);
 
     Alert.alert(
       'Permanent Bulk Deletion',
@@ -185,11 +203,13 @@ export default function TrashScreen() {
           onPress: async () => {
             try {
               setActionLoading(true);
-              const res = await toolService.bulkPermanentDeleteTools(Array.from(selectedIds));
-              Alert.alert('Deleted', res?.message || `${count} tools permanently deleted.`);
+              setTools(prev => prev.filter(t => !selectedIds.has(t._id)));
               setSelectedIds(new Set());
+              const res = await toolService.bulkPermanentDeleteTools(idsToDelete);
+              Alert.alert('Deleted', res?.message || `${count} tools permanently deleted.`);
               fetchTrash();
             } catch (err: any) {
+              fetchTrash();
               Alert.alert(
                 'Error',
                 err?.response?.data?.message || err?.message || 'Bulk permanent deletion failed.'
