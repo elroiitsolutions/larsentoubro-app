@@ -332,17 +332,6 @@ export default function QRScannerScreen() {
             >
               <ArrowLeft size={18} color="#FFFFFF" />
             </TouchableOpacity>
-
-            {!isGuest && (
-              <TouchableOpacity
-                activeOpacity={0.7}
-                onPress={openSidebar}
-                className="w-10 h-10 rounded-full bg-black/60 items-center justify-center border border-white/10"
-                accessibilityLabel="Open sidebar drawer"
-              >
-                <Menu size={18} color="#FFFFFF" />
-              </TouchableOpacity>
-            )}
           </View>
 
           <Text className="text-base font-bold text-white tracking-wide">

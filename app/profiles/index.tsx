@@ -24,11 +24,11 @@ import {
   Truck,
   Search,
   X,
-  SlidersHorizontal,
 } from "lucide-react-native";
 import { ScreenWrapper } from "@/components/layout/ScreenWrapper";
 import { useAppTheme } from "@/context/ThemeContext";
 import { useAuthStore } from "@/features/auth/store/authStore";
+import { hasPageAccess } from "@/utils/permissions";
 import { profileService } from "@/features/profiles/services/profileService";
 import { ProfileRecord, ProfileType } from "@/features/profiles/types";
 import { ConfirmationDialog } from "@/components/common/ConfirmationDialog";
@@ -100,7 +100,39 @@ export default function ProfilesScreen() {
   const [deletingProfile, setDeletingProfile] = useState<ProfileRecord | null>(null);
   const [deleteLoading, setDeleteLoading] = useState(false);
 
-  const canManage = user?.role === "Admin" || user?.role === "Manager";
+  const isAdmin = user?.role === "Admin";
+  const canManage = Boolean(
+    user &&
+      user.role !== "Guest" &&
+      user.role !== "Vendor" &&
+      (isAdmin || hasPageAccess(user.allowedPages, "/profiles"))
+  );
+
+  const canDeleteProfile = (item: ProfileRecord): boolean => {
+    if (!canManage) return false;
+    if (isAdmin) return true;
+    const createdBy = item.createdBy;
+    if (!createdBy || !user) return false;
+    const userId = user.id || (user as any)._id;
+    if (createdBy._id && userId && String(createdBy._id) === String(userId)) {
+      return true;
+    }
+    if (
+      createdBy.email &&
+      user.email &&
+      createdBy.email.toLowerCase() === user.email.toLowerCase()
+    ) {
+      return true;
+    }
+    if (createdBy.name) {
+      const creatorName = createdBy.name.toLowerCase();
+      if (user.name && creatorName === user.name.toLowerCase()) return true;
+      if ((user as any).username && creatorName === String((user as any).username).toLowerCase()) {
+        return true;
+      }
+    }
+    return false;
+  };
 
   const fetchProfiles = useCallback(async () => {
     try {
@@ -158,43 +190,16 @@ export default function ProfilesScreen() {
       title="Profiles Directory"
       showBack
       requiredPage="/profiles"
-      rightAction={
-        canManage ? (
-          <TouchableOpacity
-            activeOpacity={0.75}
-            onPress={() =>
-              router.push({
-                pathname: "/profiles/form",
-                params: { defaultType: activeTab },
-              } as any)
-            }
-            style={{
-              flexDirection: "row",
-              alignItems: "center",
-              gap: 4,
-              backgroundColor: theme.primary,
-              paddingHorizontal: 12,
-              paddingVertical: 7,
-              borderRadius: 12,
-            }}
-          >
-            <Plus size={15} color="#FFFFFF" strokeWidth={2.5} />
-            <Text style={{ fontSize: 12, fontWeight: "bold", color: "#FFFFFF" }}>
-              Add
-            </Text>
-          </TouchableOpacity>
-        ) : undefined
-      }
     >
       {/* Category Tabs (Fixed Single Row - No Scrolling) */}
       <View
         style={{
           flexDirection: "row",
-          backgroundColor: isDark ? "#181818" : "#FFFFFF",
+          backgroundColor: theme.headerBg,
           paddingHorizontal: 8,
           paddingVertical: 8,
           borderBottomWidth: 1,
-          borderColor: isDark ? "#2E2E33" : "#F1F5F9",
+          borderColor: theme.border,
           gap: 5,
         }}
       >
@@ -215,17 +220,13 @@ export default function ProfilesScreen() {
                 paddingHorizontal: 4,
                 borderRadius: 12,
                 backgroundColor: isActive
-                  ? isDark
-                    ? "#1E293B"
-                    : "#0F172A"
+                  ? "#2563EB"
                   : isDark
                   ? "#262626"
                   : "#FFFFFF",
                 borderWidth: 1,
                 borderColor: isActive
-                  ? isDark
-                    ? "#334155"
-                    : "#0F172A"
+                  ? "#2563EB"
                   : isDark
                   ? "#333333"
                   : "#E2E8F0",
@@ -234,7 +235,7 @@ export default function ProfilesScreen() {
             >
               <IconComp
                 size={13}
-                color={isActive ? "#93C5FD" : isDark ? "#94A3B8" : "#64748B"}
+                color={isActive ? "#FFFFFF" : isDark ? "#94A3B8" : "#64748B"}
               />
               <Text
                 style={{
@@ -251,7 +252,7 @@ export default function ProfilesScreen() {
               {isActive && (
                 <View
                   style={{
-                    backgroundColor: "#334155",
+                    backgroundColor: "rgba(255, 255, 255, 0.22)",
                     paddingHorizontal: 5,
                     paddingVertical: 1,
                     borderRadius: 8,
@@ -270,26 +271,30 @@ export default function ProfilesScreen() {
         })}
       </View>
 
-      {/* Search Bar */}
+      {/* Search Bar & Add Button Row */}
       <View
         style={{
           paddingHorizontal: 16,
           paddingVertical: 10,
-          backgroundColor: isDark ? "#181818" : "#FFFFFF",
+          backgroundColor: theme.headerBg,
           borderBottomWidth: 1,
-          borderColor: isDark ? "#2E2E33" : "#F1F5F9",
+          borderColor: theme.border,
+          flexDirection: "row",
+          alignItems: "center",
+          gap: 8,
         }}
       >
         <View
           style={{
+            flex: 1,
             flexDirection: "row",
             alignItems: "center",
             backgroundColor: isDark ? "#1E1E1E" : "#FFFFFF",
             borderWidth: 1,
             borderColor: isDark ? "#2E2E33" : "#E2E8F0",
-            borderRadius: 14,
+            borderRadius: 12,
             paddingHorizontal: 12,
-            height: 42,
+            height: 44,
           }}
         >
           <Search size={16} color="#94A3B8" style={{ marginRight: 8 }} />
@@ -305,16 +310,39 @@ export default function ProfilesScreen() {
               height: "100%",
             }}
           />
-          {searchQuery.length > 0 ? (
+          {searchQuery.length > 0 && (
             <TouchableOpacity onPress={() => setSearchQuery("")} style={{ padding: 4 }}>
               <X size={14} color="#64748B" />
             </TouchableOpacity>
-          ) : (
-            <TouchableOpacity activeOpacity={0.7} style={{ padding: 4 }}>
-              <SlidersHorizontal size={15} color="#94A3B8" />
-            </TouchableOpacity>
           )}
         </View>
+
+        {canManage && (
+          <TouchableOpacity
+            activeOpacity={0.75}
+            onPress={() =>
+              router.push({
+                pathname: "/profiles/form",
+                params: { defaultType: activeTab },
+              } as any)
+            }
+            style={{
+              flexDirection: "row",
+              alignItems: "center",
+              justifyContent: "center",
+              gap: 5,
+              backgroundColor: theme.primary,
+              paddingHorizontal: 14,
+              height: 44,
+              borderRadius: 12,
+            }}
+          >
+            <Plus size={15} color="#FFFFFF" strokeWidth={2.5} />
+            <Text style={{ fontSize: 12.5, fontWeight: "700", color: "#FFFFFF" }}>
+              Add
+            </Text>
+          </TouchableOpacity>
+        )}
       </View>
 
       {/* Profile List */}
@@ -333,7 +361,8 @@ export default function ProfilesScreen() {
         <FlatList
           data={profiles}
           keyExtractor={(item) => item._id}
-          contentContainerStyle={{ padding: 12, paddingBottom: 60 }}
+          style={{ flex: 1, backgroundColor: isDark ? "#121212" : "#F8FAFC" }}
+          contentContainerStyle={{ padding: 16, paddingBottom: 80 }}
           showsVerticalScrollIndicator={false}
           refreshControl={
             <RefreshControl
@@ -357,53 +386,69 @@ export default function ProfilesScreen() {
 
             return (
               <Card
+                className="mb-3"
                 style={{
-                  marginBottom: 10,
-                  borderRadius: 14,
-                  overflow: "hidden",
+                  backgroundColor: isDark ? "#1E1E1E" : "#FFFFFF",
+                  borderRadius: 18,
                   borderWidth: 1,
-                  borderColor: isDark ? "#2E2E33" : "#F1F5F9",
+                  borderColor: isDark ? "#2E2E33" : "#E2E8F0",
+                  padding: 16,
+                  marginBottom: 12,
+                  shadowColor: "#000",
+                  shadowOffset: { width: 0, height: 2 },
+                  shadowOpacity: isDark ? 0 : 0.05,
+                  shadowRadius: 8,
+                  elevation: 2,
                 }}
               >
-                <View style={{ padding: 12 }}>
-                  {/* Header with Avatar & Details */}
-                  <View style={{ flexDirection: "row", alignItems: "center" }}>
+                {/* Header with Avatar & Details */}
+                <View
+                  style={{
+                    flexDirection: "row",
+                    alignItems: "flex-start",
+                    justifyContent: "space-between",
+                    marginBottom: 10,
+                  }}
+                >
+                  <View style={{ flexDirection: "row", alignItems: "center", flex: 1, marginRight: 8 }}>
                     {/* Squircle Avatar */}
                     <View
                       style={{
-                        width: 36,
-                        height: 36,
-                        borderRadius: 10,
+                        width: 44,
+                        height: 44,
+                        borderRadius: 14,
                         backgroundColor: avatarStyle.bg,
                         alignItems: "center",
                         justifyContent: "center",
-                        marginRight: 10,
+                        marginRight: 12,
                       }}
                     >
-                      <Text style={{ fontSize: 13, fontWeight: "800", color: "#FFFFFF" }}>
+                      <Text style={{ fontSize: 15, fontWeight: "800", color: "#FFFFFF" }}>
                         {initials}
                       </Text>
                     </View>
 
                     {/* Name & Code / Role / Location */}
-                    <View style={{ flex: 1 }}>
+                    <View style={{ flex: 1, justifyContent: "center" }}>
                       <Text
                         style={{
-                          fontSize: 14.5,
+                          fontSize: 16,
                           fontWeight: "700",
                           color: isDark ? "#FFFFFF" : "#0F172A",
+                          letterSpacing: -0.2,
                         }}
                         numberOfLines={1}
                       >
                         {item.name}
                       </Text>
+
                       <View
                         style={{
                           flexDirection: "row",
                           alignItems: "center",
                           flexWrap: "wrap",
-                          marginTop: 2,
-                          gap: 5,
+                          marginTop: 4,
+                          gap: 6,
                         }}
                       >
                         {codeLabel ? (
@@ -412,14 +457,14 @@ export default function ProfilesScreen() {
                               backgroundColor: isDark ? "rgba(255,255,255,0.08)" : badgeStyle.bg,
                               borderWidth: 1,
                               borderColor: isDark ? "rgba(255,255,255,0.15)" : badgeStyle.border,
-                              borderRadius: 5,
-                              paddingHorizontal: 5,
-                              paddingVertical: 1,
+                              borderRadius: 6,
+                              paddingHorizontal: 7,
+                              paddingVertical: 2,
                             }}
                           >
                             <Text
                               style={{
-                                fontSize: 10,
+                                fontSize: 11,
                                 fontWeight: "700",
                                 color: isDark ? "#FFFFFF" : badgeStyle.text,
                               }}
@@ -433,14 +478,14 @@ export default function ProfilesScreen() {
                           <View style={{ flexDirection: "row", alignItems: "center", gap: 3 }}>
                             <MapPin size={11} color="#64748B" />
                             <Text
-                              style={{ fontSize: 10.5, color: "#64748B", fontWeight: "500" }}
+                              style={{ fontSize: 11, color: "#64748B", fontWeight: "500" }}
                               numberOfLines={1}
                             >
                               {item.address}
                             </Text>
                           </View>
                         ) : (
-                          <Text style={{ fontSize: 10.5, color: "#94A3B8", fontWeight: "500" }}>
+                          <Text style={{ fontSize: 11, color: isDark ? "#94A3B8" : "#64748B", fontWeight: "500" }}>
                             •{" "}
                             {activeTab === "Subcontractor"
                               ? "Subcontractor"
@@ -453,145 +498,174 @@ export default function ProfilesScreen() {
                     </View>
                   </View>
 
-                  {/* Inset Contact Box */}
-                  {(item.contactPerson || item.contactPhone || item.contactEmail) && (
-                    <View
+                  {/* Top Right Type Tag */}
+                  <View
+                    style={{
+                      backgroundColor: isDark ? "rgba(99, 102, 241, 0.15)" : "#EEF2FF",
+                      borderWidth: 1,
+                      borderColor: isDark ? "rgba(99, 102, 241, 0.3)" : "#C7D2FE",
+                      borderRadius: 6,
+                      paddingHorizontal: 8,
+                      paddingVertical: 2.5,
+                    }}
+                  >
+                    <Text
                       style={{
-                        backgroundColor: isDark ? "#262626" : "#F8FAFC",
-                        borderRadius: 10,
-                        padding: item.contactPerson ? 8 : 6,
-                        marginTop: 8,
-                        borderWidth: 1,
-                        borderColor: isDark ? "#333333" : "#F1F5F9",
+                        fontSize: 9.5,
+                        fontWeight: "800",
+                        letterSpacing: 0.5,
+                        color: "#4F46E5",
                       }}
                     >
-                      {item.contactPerson ? (
-                        <>
-                          {/* Key Person Header */}
+                      {activeTab === "Subcontractor"
+                        ? "SUBCONTRACTOR"
+                        : activeTab === "ScrapDealer"
+                        ? "SCRAP DEALER"
+                        : "SUPPLIER"}
+                    </Text>
+                  </View>
+                </View>
+
+                {/* Inset Details Box (matching tool page specs box) */}
+                {(item.contactPerson || item.contactPhone || item.contactEmail || item.gstNumber || item.panNumber || item.licenseNumber || (item.customFields && Object.keys(item.customFields).length > 0)) && (
+                  <View
+                    style={{
+                      backgroundColor: isDark ? "#18181B" : "#F8FAFC",
+                      borderRadius: 14,
+                      paddingHorizontal: 14,
+                      paddingVertical: 10,
+                      marginVertical: 4,
+                      borderWidth: 1,
+                      borderColor: isDark ? "#27272A" : "#E2E8F0",
+                      gap: 8,
+                    }}
+                  >
+                    {item.contactPerson ? (
+                      <>
+                        {/* Key Person Header */}
+                        <View
+                          style={{
+                            flexDirection: "row",
+                            alignItems: "center",
+                            justifyContent: "space-between",
+                          }}
+                        >
                           <View
                             style={{
                               flexDirection: "row",
                               alignItems: "center",
-                              justifyContent: "space-between",
-                              marginBottom:
-                                item.contactPhone || item.contactEmail ? 6 : 0,
+                              gap: 6,
+                              flex: 1,
+                              marginRight: 6,
                             }}
                           >
                             <View
                               style={{
-                                flexDirection: "row",
-                                alignItems: "center",
-                                gap: 5,
-                                flex: 1,
-                                marginRight: 6,
+                                width: 6,
+                                height: 6,
+                                borderRadius: 3,
+                                backgroundColor: "#6366F1",
                               }}
-                            >
-                              <View
-                                style={{
-                                  width: 5,
-                                  height: 5,
-                                  borderRadius: 2.5,
-                                  backgroundColor: "#6366F1",
-                                }}
-                              />
-                              <Text
-                                style={{
-                                  fontSize: 11,
-                                  fontWeight: "700",
-                                  color: isDark ? "#F1F5F9" : "#0F172A",
-                                }}
-                                numberOfLines={1}
-                              >
-                                {item.contactPerson}{" "}
-                                {item.contactDesignation
-                                  ? `(${item.contactDesignation})`
-                                  : ""}
-                              </Text>
-                            </View>
+                            />
                             <Text
                               style={{
-                                fontSize: 8.5,
-                                fontWeight: "800",
-                                letterSpacing: 0.6,
-                                color: "#94A3B8",
+                                fontSize: 12,
+                                fontWeight: "700",
+                                color: isDark ? "#F1F5F9" : "#0F172A",
                               }}
+                              numberOfLines={1}
                             >
-                              KEY PERSON
+                              {item.contactPerson}{" "}
+                              {item.contactDesignation
+                                ? `(${item.contactDesignation})`
+                                : ""}
                             </Text>
                           </View>
+                          <Text
+                            style={{
+                              fontSize: 9,
+                              fontWeight: "800",
+                              letterSpacing: 0.6,
+                              color: "#94A3B8",
+                            }}
+                          >
+                            KEY PERSON
+                          </Text>
+                        </View>
 
-                          {/* Dual Contact Pills */}
-                          {(item.contactPhone || item.contactEmail) && (
-                            <View style={{ flexDirection: "row", gap: 6, marginTop: 2 }}>
-                              {item.contactPhone ? (
-                                <TouchableOpacity
-                                  activeOpacity={0.7}
-                                  onPress={() => Linking.openURL(`tel:${item.contactPhone}`)}
+                        {/* Dual Contact Pills */}
+                        {(item.contactPhone || item.contactEmail) && (
+                          <View style={{ flexDirection: "row", gap: 6, marginTop: 2 }}>
+                            {item.contactPhone ? (
+                              <TouchableOpacity
+                                activeOpacity={0.7}
+                                onPress={() => Linking.openURL(`tel:${item.contactPhone}`)}
+                                style={{
+                                  flex: 1,
+                                  flexDirection: "row",
+                                  alignItems: "center",
+                                  gap: 6,
+                                  backgroundColor: isDark ? "#1E1E1E" : "#FFFFFF",
+                                  borderWidth: 1,
+                                  borderColor: isDark ? "#27272A" : "#E2E8F0",
+                                  borderRadius: 8,
+                                  paddingHorizontal: 10,
+                                  paddingVertical: 6,
+                                }}
+                              >
+                                <Phone size={12} color="#059669" />
+                                <Text
                                   style={{
+                                    fontSize: 11,
+                                    fontWeight: "600",
+                                    color: isDark ? "#F1F5F9" : "#0F172A",
                                     flex: 1,
-                                    flexDirection: "row",
-                                    alignItems: "center",
-                                    gap: 5,
-                                    backgroundColor: isDark ? "#1E1E1E" : "#FFFFFF",
-                                    borderWidth: 1,
-                                    borderColor: isDark ? "#333333" : "#E2E8F0",
-                                    borderRadius: 7,
-                                    paddingHorizontal: 8,
-                                    paddingVertical: 5,
                                   }}
+                                  numberOfLines={1}
                                 >
-                                  <Phone size={11} color="#059669" />
-                                  <Text
-                                    style={{
-                                      fontSize: 10.5,
-                                      fontWeight: "600",
-                                      color: isDark ? "#F1F5F9" : "#0F172A",
-                                      flex: 1,
-                                    }}
-                                    numberOfLines={1}
-                                  >
-                                    {item.contactPhone}
-                                  </Text>
-                                </TouchableOpacity>
-                              ) : null}
+                                  {item.contactPhone}
+                                </Text>
+                              </TouchableOpacity>
+                            ) : null}
 
-                              {item.contactEmail ? (
-                                <TouchableOpacity
-                                  activeOpacity={0.7}
-                                  onPress={() => Linking.openURL(`mailto:${item.contactEmail}`)}
+                            {item.contactEmail ? (
+                              <TouchableOpacity
+                                activeOpacity={0.7}
+                                onPress={() => Linking.openURL(`mailto:${item.contactEmail}`)}
+                                style={{
+                                  flex: 1,
+                                  flexDirection: "row",
+                                  alignItems: "center",
+                                  gap: 6,
+                                  backgroundColor: isDark ? "#1E1E1E" : "#FFFFFF",
+                                  borderWidth: 1,
+                                  borderColor: isDark ? "#27272A" : "#E2E8F0",
+                                  borderRadius: 8,
+                                  paddingHorizontal: 10,
+                                  paddingVertical: 6,
+                                }}
+                              >
+                                <Mail size={12} color="#2563EB" />
+                                <Text
                                   style={{
+                                    fontSize: 11,
+                                    fontWeight: "600",
+                                    color: isDark ? "#F1F5F9" : "#0F172A",
                                     flex: 1,
-                                    flexDirection: "row",
-                                    alignItems: "center",
-                                    gap: 5,
-                                    backgroundColor: isDark ? "#1E1E1E" : "#FFFFFF",
-                                    borderWidth: 1,
-                                    borderColor: isDark ? "#333333" : "#E2E8F0",
-                                    borderRadius: 7,
-                                    paddingHorizontal: 8,
-                                    paddingVertical: 5,
                                   }}
+                                  numberOfLines={1}
                                 >
-                                  <Mail size={11} color="#2563EB" />
-                                  <Text
-                                    style={{
-                                      fontSize: 10.5,
-                                      fontWeight: "600",
-                                      color: isDark ? "#F1F5F9" : "#0F172A",
-                                      flex: 1,
-                                    }}
-                                    numberOfLines={1}
-                                  >
-                                    {item.contactEmail}
-                                  </Text>
-                                </TouchableOpacity>
-                              ) : null}
-                            </View>
-                          )}
-                        </>
-                      ) : (
-                        /* Single or Simple Contact */
-                        <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                                  {item.contactEmail}
+                                </Text>
+                              </TouchableOpacity>
+                            ) : null}
+                          </View>
+                        )}
+                      </>
+                    ) : (
+                      /* Simple Contact Row */
+                      (item.contactPhone || item.contactEmail) && (
+                        <View style={{ flexDirection: "row", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
                           {item.contactPhone ? (
                             <TouchableOpacity
                               activeOpacity={0.7}
@@ -600,16 +674,18 @@ export default function ProfilesScreen() {
                                 flexDirection: "row",
                                 alignItems: "center",
                                 gap: 6,
-                                backgroundColor: isDark ? "#1E1E1E" : "#EFF6FF",
-                                borderRadius: 6,
-                                paddingHorizontal: 8,
-                                paddingVertical: 4,
+                                backgroundColor: isDark ? "#1E1E1E" : "#FFFFFF",
+                                borderWidth: 1,
+                                borderColor: isDark ? "#27272A" : "#E2E8F0",
+                                borderRadius: 8,
+                                paddingHorizontal: 10,
+                                paddingVertical: 6,
                               }}
                             >
-                              <Phone size={11} color="#4F46E5" />
+                              <Phone size={12} color="#059669" />
                               <Text
                                 style={{
-                                  fontSize: 11,
+                                  fontSize: 11.5,
                                   fontWeight: "600",
                                   color: isDark ? "#F1F5F9" : "#1E293B",
                                 }}
@@ -627,16 +703,18 @@ export default function ProfilesScreen() {
                                 flexDirection: "row",
                                 alignItems: "center",
                                 gap: 6,
-                                backgroundColor: isDark ? "#1E1E1E" : "#EFF6FF",
-                                borderRadius: 6,
-                                paddingHorizontal: 8,
-                                paddingVertical: 4,
+                                backgroundColor: isDark ? "#1E1E1E" : "#FFFFFF",
+                                borderWidth: 1,
+                                borderColor: isDark ? "#27272A" : "#E2E8F0",
+                                borderRadius: 8,
+                                paddingHorizontal: 10,
+                                paddingVertical: 6,
                               }}
                             >
-                              <Mail size={11} color="#2563EB" />
+                              <Mail size={12} color="#2563EB" />
                               <Text
                                 style={{
-                                  fontSize: 11,
+                                  fontSize: 11.5,
                                   fontWeight: "600",
                                   color: isDark ? "#F1F5F9" : "#1E293B",
                                 }}
@@ -646,177 +724,199 @@ export default function ProfilesScreen() {
                             </TouchableOpacity>
                           ) : null}
                         </View>
-                      )}
-                    </View>
-                  )}
-
-                  {/* Compliance & Registrations */}
-                  {(item.gstNumber || item.panNumber || item.licenseNumber) ? (
-                    <View style={{ marginTop: 8 }}>
-                      <Text
-                        style={{
-                          fontSize: 8.5,
-                          fontWeight: "800",
-                          letterSpacing: 0.6,
-                          color: "#94A3B8",
-                          marginBottom: 4,
-                        }}
-                      >
-                        COMPLIANCE & REGISTRATIONS
-                      </Text>
-                      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 5 }}>
-                        {item.gstNumber ? (
-                          <View
-                            style={{
-                              backgroundColor: isDark ? "#262626" : "#F1F5F9",
-                              borderWidth: 1,
-                              borderColor: isDark ? "#333333" : "#E2E8F0",
-                              borderRadius: 6,
-                              paddingHorizontal: 6,
-                              paddingVertical: 2.5,
-                              flexDirection: "row",
-                              alignItems: "center",
-                              gap: 3,
-                            }}
-                          >
-                            <Text style={{ fontSize: 9.5, color: "#64748B", fontWeight: "500" }}>
-                              GSTIN
-                            </Text>
-                            <Text
-                              style={{
-                                fontSize: 9.5,
-                                fontWeight: "700",
-                                color: isDark ? "#FFFFFF" : "#0F172A",
-                              }}
-                            >
-                              {item.gstNumber}
-                            </Text>
-                          </View>
-                        ) : null}
-
-                        {item.panNumber ? (
-                          <View
-                            style={{
-                              backgroundColor: isDark ? "#262626" : "#F1F5F9",
-                              borderWidth: 1,
-                              borderColor: isDark ? "#333333" : "#E2E8F0",
-                              borderRadius: 6,
-                              paddingHorizontal: 6,
-                              paddingVertical: 2.5,
-                              flexDirection: "row",
-                              alignItems: "center",
-                              gap: 3,
-                            }}
-                          >
-                            <Text style={{ fontSize: 9.5, color: "#64748B", fontWeight: "500" }}>
-                              PAN
-                            </Text>
-                            <Text
-                              style={{
-                                fontSize: 9.5,
-                                fontWeight: "700",
-                                color: isDark ? "#FFFFFF" : "#0F172A",
-                              }}
-                            >
-                              {item.panNumber}
-                            </Text>
-                          </View>
-                        ) : null}
-
-                        {item.licenseNumber ? (
-                          <View
-                            style={{
-                              backgroundColor: isDark ? "#262626" : "#F1F5F9",
-                              borderWidth: 1,
-                              borderColor: isDark ? "#333333" : "#E2E8F0",
-                              borderRadius: 6,
-                              paddingHorizontal: 6,
-                              paddingVertical: 2.5,
-                              flexDirection: "row",
-                              alignItems: "center",
-                              gap: 3,
-                            }}
-                          >
-                            <Text style={{ fontSize: 9.5, color: "#64748B", fontWeight: "500" }}>
-                              License
-                            </Text>
-                            <Text
-                              style={{
-                                fontSize: 9.5,
-                                fontWeight: "700",
-                                color: isDark ? "#FFFFFF" : "#0F172A",
-                              }}
-                            >
-                              {item.licenseNumber}
-                            </Text>
-                          </View>
-                        ) : null}
-                      </View>
-                    </View>
-                  ) : null}
-
-                  {/* Custom Fields */}
-                  {item.customFields &&
-                    typeof item.customFields === "object" &&
-                    Object.entries(item.customFields).some(
-                      ([_, v]) => v && String(v).trim()
-                    ) && (
-                      <View
-                        style={{
-                          flexDirection: "row",
-                          flexWrap: "wrap",
-                          gap: 5,
-                          marginTop: 6,
-                        }}
-                      >
-                        {Object.entries(item.customFields).map(([k, v]) => {
-                          if (
-                            v === undefined ||
-                            v === null ||
-                            String(v).trim() === ""
-                          )
-                            return null;
-                          return (
-                            <View
-                              key={k}
-                              style={{
-                                backgroundColor: isDark
-                                  ? "rgba(99, 102, 241, 0.15)"
-                                  : "#EEF2FF",
-                                paddingHorizontal: 6,
-                                paddingVertical: 2,
-                                borderRadius: 5,
-                                borderWidth: 1,
-                                borderColor: isDark
-                                  ? "rgba(99, 102, 241, 0.3)"
-                                  : "#C7D2FE",
-                              }}
-                            >
-                              <Text
-                                style={{
-                                  fontSize: 9.5,
-                                  fontWeight: "600",
-                                  color: isDark ? "#A5B4FC" : "#4338CA",
-                                }}
-                              >
-                                {k}: {String(v)}
-                              </Text>
-                            </View>
-                          );
-                        })}
-                      </View>
+                      )
                     )}
 
-                  {/* Action Footer */}
-                  {canManage && (
-                    <View
+                    {/* Compliance & Registrations */}
+                    {(item.gstNumber || item.panNumber || item.licenseNumber) ? (
+                      <View style={{ marginTop: 2 }}>
+                        <Text
+                          style={{
+                            fontSize: 9,
+                            fontWeight: "800",
+                            letterSpacing: 0.6,
+                            color: "#94A3B8",
+                            marginBottom: 4,
+                          }}
+                        >
+                          COMPLIANCE & REGISTRATIONS
+                        </Text>
+                        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
+                          {item.gstNumber ? (
+                            <View
+                              style={{
+                                backgroundColor: isDark ? "#1E1E1E" : "#FFFFFF",
+                                borderWidth: 1,
+                                borderColor: isDark ? "#27272A" : "#E2E8F0",
+                                borderRadius: 6,
+                                paddingHorizontal: 7,
+                                paddingVertical: 3,
+                                flexDirection: "row",
+                                alignItems: "center",
+                                gap: 4,
+                              }}
+                            >
+                              <Text style={{ fontSize: 10, color: "#64748B", fontWeight: "600" }}>
+                                GSTIN
+                              </Text>
+                              <Text
+                                style={{
+                                  fontSize: 10,
+                                  fontWeight: "700",
+                                  color: isDark ? "#FFFFFF" : "#0F172A",
+                                }}
+                              >
+                                {item.gstNumber}
+                              </Text>
+                            </View>
+                          ) : null}
+
+                          {item.panNumber ? (
+                            <View
+                              style={{
+                                backgroundColor: isDark ? "#1E1E1E" : "#FFFFFF",
+                                borderWidth: 1,
+                                borderColor: isDark ? "#27272A" : "#E2E8F0",
+                                borderRadius: 6,
+                                paddingHorizontal: 7,
+                                paddingVertical: 3,
+                                flexDirection: "row",
+                                alignItems: "center",
+                                gap: 4,
+                              }}
+                            >
+                              <Text style={{ fontSize: 10, color: "#64748B", fontWeight: "600" }}>
+                                PAN
+                              </Text>
+                              <Text
+                                style={{
+                                  fontSize: 10,
+                                  fontWeight: "700",
+                                  color: isDark ? "#FFFFFF" : "#0F172A",
+                                }}
+                              >
+                                {item.panNumber}
+                              </Text>
+                            </View>
+                          ) : null}
+
+                          {item.licenseNumber ? (
+                            <View
+                              style={{
+                                backgroundColor: isDark ? "#1E1E1E" : "#FFFFFF",
+                                borderWidth: 1,
+                                borderColor: isDark ? "#27272A" : "#E2E8F0",
+                                borderRadius: 6,
+                                paddingHorizontal: 7,
+                                paddingVertical: 3,
+                                flexDirection: "row",
+                                alignItems: "center",
+                                gap: 4,
+                              }}
+                            >
+                              <Text style={{ fontSize: 10, color: "#64748B", fontWeight: "600" }}>
+                                License
+                              </Text>
+                              <Text
+                                style={{
+                                  fontSize: 10,
+                                  fontWeight: "700",
+                                  color: isDark ? "#FFFFFF" : "#0F172A",
+                                }}
+                              >
+                                {item.licenseNumber}
+                              </Text>
+                            </View>
+                          ) : null}
+                        </View>
+                      </View>
+                    ) : null}
+
+                    {/* Custom Fields */}
+                    {item.customFields &&
+                      typeof item.customFields === "object" &&
+                      Object.entries(item.customFields).some(
+                        ([_, v]) => v && String(v).trim()
+                      ) && (
+                        <View
+                          style={{
+                            flexDirection: "row",
+                            flexWrap: "wrap",
+                            gap: 6,
+                            marginTop: 2,
+                          }}
+                        >
+                          {Object.entries(item.customFields).map(([k, v]) => {
+                            if (
+                              v === undefined ||
+                              v === null ||
+                              String(v).trim() === ""
+                            )
+                              return null;
+                            return (
+                              <View
+                                key={k}
+                                style={{
+                                  backgroundColor: isDark
+                                    ? "rgba(99, 102, 241, 0.15)"
+                                    : "#EEF2FF",
+                                  paddingHorizontal: 7,
+                                  paddingVertical: 2.5,
+                                  borderRadius: 6,
+                                  borderWidth: 1,
+                                  borderColor: isDark
+                                    ? "rgba(99, 102, 241, 0.3)"
+                                    : "#C7D2FE",
+                                }}
+                              >
+                                <Text
+                                  style={{
+                                    fontSize: 10,
+                                    fontWeight: "600",
+                                    color: isDark ? "#A5B4FC" : "#4338CA",
+                                  }}
+                                >
+                                  {k}: {String(v)}
+                                </Text>
+                              </View>
+                            );
+                          })}
+                        </View>
+                      )}
+                  </View>
+                )}
+
+                {/* Action Footer (matching tool card bottom row) */}
+                <View
+                  style={{
+                    flexDirection: "row",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    paddingTop: 10,
+                    borderTopWidth: 1,
+                    borderTopColor: isDark ? "#27272A" : "#F1F5F9",
+                    marginTop: 8,
+                  }}
+                >
+                  <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                    <Building2 size={13} color={isDark ? "#94A3B8" : "#64748B"} />
+                    <Text
                       style={{
-                        flexDirection: "row",
-                        alignItems: "center",
-                        gap: 6,
-                        marginTop: 8,
+                        fontSize: 12,
+                        color: isDark ? "#94A3B8" : "#64748B",
+                        fontWeight: "500",
                       }}
                     >
+                      {activeTab === "Subcontractor"
+                        ? "Subcontractor Profile"
+                        : activeTab === "ScrapDealer"
+                        ? "Scrap Dealer Profile"
+                        : "Supplier Profile"}
+                    </Text>
+                  </View>
+
+                  {canManage && (
+                    <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
                       <TouchableOpacity
                         activeOpacity={0.7}
                         onPress={() =>
@@ -828,47 +928,49 @@ export default function ProfilesScreen() {
                         style={{
                           flexDirection: "row",
                           alignItems: "center",
-                          gap: 5,
-                          paddingHorizontal: 10,
-                          paddingVertical: 4.5,
-                          borderRadius: 7,
-                          backgroundColor: isDark ? "#262626" : "#FFFFFF",
+                          gap: 4,
+                          backgroundColor: isDark ? "rgba(99, 102, 241, 0.16)" : "#EEF2FF",
+                          paddingHorizontal: 12,
+                          paddingVertical: 6,
+                          borderRadius: 10,
                           borderWidth: 1,
-                          borderColor: isDark ? "#333333" : "#E2E8F0",
+                          borderColor: isDark ? "rgba(99, 102, 241, 0.3)" : "#DBEAFE",
                         }}
                       >
-                        <Edit2 size={11} color={isDark ? "#E2E8F0" : "#334155"} />
+                        <Edit2 size={12} color="#4F46E5" />
                         <Text
                           style={{
-                            fontSize: 11,
-                            fontWeight: "600",
-                            color: isDark ? "#E2E8F0" : "#334155",
+                            fontSize: 12,
+                            fontWeight: "700",
+                            color: "#4F46E5",
                           }}
                         >
                           Edit
                         </Text>
                       </TouchableOpacity>
 
-                      <TouchableOpacity
-                        activeOpacity={0.7}
-                        onPress={() => setDeletingProfile(item)}
-                        style={{
-                          width: 27,
-                          height: 27,
-                          alignItems: "center",
-                          justifyContent: "center",
-                          borderRadius: 7,
-                          backgroundColor: isDark
-                            ? "rgba(239, 68, 68, 0.15)"
-                            : "#FEF2F2",
-                          borderWidth: 1,
-                          borderColor: isDark
-                            ? "rgba(239, 68, 68, 0.3)"
-                            : "#FECACA",
-                        }}
-                      >
-                        <Trash2 size={12} color="#EF4444" />
-                      </TouchableOpacity>
+                      {canDeleteProfile(item) && (
+                        <TouchableOpacity
+                          activeOpacity={0.7}
+                          onPress={() => setDeletingProfile(item)}
+                          style={{
+                            width: 32,
+                            height: 32,
+                            alignItems: "center",
+                            justifyContent: "center",
+                            borderRadius: 10,
+                            backgroundColor: isDark
+                              ? "rgba(239, 68, 68, 0.15)"
+                              : "#FEF2F2",
+                            borderWidth: 1,
+                            borderColor: isDark
+                              ? "rgba(239, 68, 68, 0.3)"
+                              : "#FECACA",
+                          }}
+                        >
+                          <Trash2 size={13} color="#EF4444" />
+                        </TouchableOpacity>
+                      )}
                     </View>
                   )}
                 </View>

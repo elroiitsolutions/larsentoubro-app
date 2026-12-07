@@ -1,4 +1,5 @@
 import api from "@/services/api";
+import { ENV } from "@/config/environment";
 import { UserRecord, PendingLoginRequest } from "../types";
 
 export const userService = {
@@ -66,6 +67,30 @@ export const userService = {
       reason,
     });
     return res.data;
+  },
+
+  uploadDocument: async (userId: string, formData: FormData) => {
+    const res = await api.post<{ success: boolean; data: UserRecord; message?: string }>(
+      `/api/users/${userId}/documents`,
+      formData,
+      {
+        headers: {
+          "Content-Type": "multipart/form-data",
+        },
+      }
+    );
+    return res.data;
+  },
+
+  deleteDocument: async (userId: string, docId: string) => {
+    const res = await api.delete<{ success: boolean; data: UserRecord; message?: string }>(
+      `/api/users/${userId}/documents/${docId}`
+    );
+    return res.data;
+  },
+
+  getDocumentDownloadUrl: (filename: string): string => {
+    return `${ENV.API_BASE_URL}/api/users/documents/file/${encodeURIComponent(filename)}`;
   },
 };
 

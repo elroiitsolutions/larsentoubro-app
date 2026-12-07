@@ -1,366 +1,432 @@
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState } from "react";
 import {
   View,
   Text,
-  ScrollView,
   RefreshControl,
   TouchableOpacity,
   Alert,
+  StyleSheet,
+  Platform,
 } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
-import { StatusBar } from "expo-status-bar";
 import { useRouter } from "expo-router";
 import {
-  User,
-  Shield,
-  Hash,
-  Mail,
-  Phone,
   Building2,
-  Store,
-  FolderGit2,
-  Server,
-  Lock,
-  LogOut,
-  RefreshCw,
-  Info,
-  CheckCircle2,
-  ChevronRight,
-  Database,
-  Sun,
-  Moon,
-  Menu,
+  Settings2,
   Users,
-  UserCheck,
+  BarChart3,
+  LogOut,
+  ChevronRight,
+  ArrowRight,
 } from "lucide-react-native";
+import { ScreenWrapper } from "@/components/layout/ScreenWrapper";
 import { useAuthStore } from "@/features/auth/store/authStore";
-import { useSidebarStore } from "@/store/sidebarStore";
 import { useAppTheme } from "@/context/ThemeContext";
-import api from "@/services/api";
-import { Card } from "@/components/ui/Card";
-import { Button } from "@/components/ui/Button";
-import { Badge } from "@/components/ui/Badge";
-import { ENV } from "@/config/environment";
-import { ConfirmationDialog } from "@/components/common/ConfirmationDialog";
+import { hasPageAccess } from "@/utils/permissions";
 
-export default function ProfileScreen() {
+export default function ProfileHubScreen() {
   const router = useRouter();
-  const { user, logout, token } = useAuthStore();
-  const { isDark, toggleTheme } = useAppTheme();
-  const { openSidebar } = useSidebarStore();
+  const { user, logout } = useAuthStore();
+  const { isDark } = useAppTheme();
 
   const [refreshing, setRefreshing] = useState(false);
-  const [userDetails, setUserDetails] = useState<any>(user);
-  const [logoutModalVisible, setLogoutModalVisible] = useState(false);
 
-  const fetchUserProfile = useCallback(async () => {
-    try {
-      const response = await api.get("/api/users/me");
-      if (response.data && response.data.success && response.data.data) {
-        setUserDetails(response.data.data);
-      }
-    } catch (e) {
-      // Fallback to local store user
-      setUserDetails(user);
-    } finally {
-      setRefreshing(false);
-    }
-  }, [user]);
-
-  useEffect(() => {
-    fetchUserProfile();
-  }, [fetchUserProfile]);
+  const isAdmin = user?.role === "Admin";
+  const canManageSubusers = Boolean(
+    isAdmin ||
+      (user as any)?.canCreateUser ||
+      hasPageAccess(user?.allowedPages, "/users")
+  );
+  const userAllowedPages = Array.isArray(user?.allowedPages) ? user.allowedPages : [];
 
   const onRefresh = () => {
     setRefreshing(true);
-    fetchUserProfile();
+    setTimeout(() => {
+      setRefreshing(false);
+    }, 400);
   };
 
-  const handleClearCache = () => {
+  const handleLogout = () => {
     Alert.alert(
-      "Cache Cleared",
-      "Local metadata and temporary cache have been successfully refreshed."
+      "Log Out",
+      "Are you sure you want to log out of L&T Portal?",
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Log Out",
+          style: "destructive",
+          onPress: async () => {
+            await logout();
+            router.replace("/(auth)/login");
+          },
+        },
+      ]
     );
   };
 
-  const initials =
-    (userDetails?.name || user?.name || "U")
-      .split(" ")
-      .map((n: string) => n[0])
-      .slice(0, 2)
-      .join("")
-      .toUpperCase() || "LT";
-
   return (
-    <SafeAreaView edges={["top", "left", "right"]} className="flex-1 bg-slate-50 dark:bg-slate-950">
-      <StatusBar style="auto" />
-
-      {/* Screen Header */}
-      <View className="flex-row items-center justify-between px-4 py-3 bg-white dark:bg-slate-900 border-b border-slate-100 dark:border-slate-800">
-        <View className="flex-row items-center gap-2.5">
-          <TouchableOpacity
-            activeOpacity={0.7}
-            onPress={openSidebar}
-            className="w-9 h-9 rounded-xl bg-slate-100 dark:bg-slate-800 items-center justify-center border border-slate-200 dark:border-slate-700 mr-1"
-            accessibilityLabel="Open navigation drawer"
-          >
-            <Menu size={18} color={isDark ? "#F8FAFC" : "#0F172A"} />
-          </TouchableOpacity>
-
-          <View className="w-9 h-9 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 items-center justify-center">
-            <User size={20} color="#4F46E5" />
-          </View>
-          <View>
-            <Text className="text-base font-bold text-slate-900 dark:text-white">
-              Account & Profile
-            </Text>
-            <Text className="text-[11px] text-slate-500">
-              L&T Enterprise Portal
-            </Text>
-          </View>
-        </View>
-
-        {/* Logout Button */}
-        <TouchableOpacity
-          activeOpacity={0.7}
-          onPress={() => setLogoutModalVisible(true)}
-          className="w-9 h-9 rounded-xl bg-red-50 dark:bg-red-950/40 items-center justify-center border border-red-100 dark:border-red-900"
+    <ScreenWrapper
+      title="Profile"
+      subtitle="Account & Enterprise Options"
+      showBackButton={false}
+      showThemeToggle={true}
+      scrollable={true}
+      refreshControl={
+        <RefreshControl
+          refreshing={refreshing}
+          onRefresh={onRefresh}
+          colors={["#4F46E5"]}
+          tintColor="#4F46E5"
+        />
+      }
+    >
+      <View style={styles.container}>
+        <Text
+          style={[
+            styles.sectionHeading,
+            { color: isDark ? "#CBD5E1" : "#475569" },
+          ]}
         >
-          <LogOut size={16} color="#EF4444" />
-        </TouchableOpacity>
-      </View>
+          NAVIGATION OPTIONS
+        </Text>
 
-      <ScrollView
-        className="flex-1 px-4 pt-4"
-        contentContainerStyle={{ paddingBottom: 60 }}
-        showsVerticalScrollIndicator={false}
-        refreshControl={
-          <RefreshControl
-            refreshing={refreshing}
-            onRefresh={onRefresh}
-            colors={["#4F46E5"]}
-            tintColor="#4F46E5"
-          />
-        }
-      >
-        {/* User Profile Card */}
-        <Card className="p-5 mb-4 items-center">
-          <View className="w-18 h-18 rounded-3xl bg-indigo-600 items-center justify-center mb-3 shadow-md">
-            <Text className="text-2xl font-black text-white">{initials}</Text>
-          </View>
-
-          <Text className="text-lg font-bold text-slate-900 dark:text-white text-center">
-            {userDetails?.name || user?.name || "L&T Operator"}
-          </Text>
-
-          <Text className="text-xs font-mono text-slate-400 mt-0.5 mb-2">
-            ID: {userDetails?.user_id || user?.user_id || "EMP-001"}
-          </Text>
-
-          <Badge
-            label={userDetails?.role || user?.role || "Member"}
-            variant={
-              userDetails?.role === "Admin"
-                ? "primary"
-                : userDetails?.role === "Manager"
-                ? "secondary"
-                : "neutral"
-            }
-            size="md"
-          />
-        </Card>
-
-        {/* Contact & Identification Card */}
-        <Card className="p-4 mb-4">
-          <Text className="text-sm font-bold text-slate-900 dark:text-white mb-3">
-            Contact & Identification
-          </Text>
-
-          <View className="gap-2.5">
-            <View className="flex-row items-center justify-between">
-              <View className="flex-row items-center">
-                <Mail size={14} color="#64748B" className="mr-2" />
-                <Text className="text-xs text-slate-500">Email Address</Text>
+        <View style={styles.optionsList}>
+          {/* OPTION 1: Profile Management */}
+          {(isAdmin || hasPageAccess(userAllowedPages, "/profiles")) && (
+            <TouchableOpacity
+              activeOpacity={0.7}
+              onPress={() => router.push("/profiles" as any)}
+              style={[
+                styles.optionCard,
+                {
+                  backgroundColor: isDark ? "#18181B" : "#FFFFFF",
+                  borderColor: isDark ? "#27272A" : "#E2E8F0",
+                },
+              ]}
+            >
+              <View
+                style={[
+                  styles.iconContainer,
+                  { backgroundColor: isDark ? "#1E3A8A" : "#EFF6FF" },
+                ]}
+              >
+                <Building2 size={24} color="#2563EB" strokeWidth={2} />
               </View>
-              <Text className="text-xs font-medium text-slate-800 dark:text-slate-200">
-                {userDetails?.email || user?.email || "N/A"}
-              </Text>
-            </View>
 
-            {userDetails?.phonenumber && (
-              <View className="flex-row items-center justify-between border-t border-slate-100 dark:border-slate-800 pt-2">
-                <View className="flex-row items-center">
-                  <Phone size={14} color="#64748B" className="mr-2" />
-                  <Text className="text-xs text-slate-500">Phone Number</Text>
+              <View style={styles.optionDetails}>
+                <Text
+                  style={[
+                    styles.optionTitle,
+                    { color: isDark ? "#FFFFFF" : "#0F172A" },
+                  ]}
+                >
+                  Profile Management
+                </Text>
+                <Text
+                  style={[
+                    styles.optionDesc,
+                    { color: isDark ? "#94A3B8" : "#64748B" },
+                  ]}
+                >
+                  Suppliers, Subcontractors & Scrap Dealers directory.
+                </Text>
+                <View style={styles.actionPromptRow}>
+                  <Text style={[styles.actionPromptText, { color: "#2563EB" }]}>
+                    Open Directory
+                  </Text>
+                  <ArrowRight size={13} color="#2563EB" />
                 </View>
-                <Text className="text-xs font-medium text-slate-800 dark:text-slate-200">
-                  {userDetails.phonenumber}
-                </Text>
               </View>
-            )}
 
-            <View className="flex-row items-center justify-between border-t border-slate-100 dark:border-slate-800 pt-2">
-              <View className="flex-row items-center">
-                <Shield size={14} color="#64748B" className="mr-2" />
-                <Text className="text-xs text-slate-500">Security Clearance</Text>
-              </View>
-              <Text className="text-xs font-semibold text-slate-800 dark:text-slate-200">
-                {userDetails?.role === "Admin" ? "Full Master Access" : "Authorized Site Personnel"}
-              </Text>
-            </View>
-          </View>
-        </Card>
+              <ChevronRight
+                size={20}
+                color={isDark ? "#52525B" : "#94A3B8"}
+                style={{ marginLeft: 6 }}
+              />
+            </TouchableOpacity>
+          )}
 
-        {/* Assigned Projects & Facilities Scope */}
-        <Card className="p-4 mb-4">
-          <Text className="text-sm font-bold text-slate-900 dark:text-white mb-3">
-            Operational Scope
-          </Text>
-
-          <View className="flex-row gap-3">
-            <View className="flex-1 bg-slate-50 dark:bg-slate-800/50 p-3 rounded-2xl border border-slate-100 dark:border-slate-800 items-center">
-              <FolderGit2 size={20} color="#4F46E5" className="mb-1" />
-              <Text className="text-base font-bold text-slate-900 dark:text-white">
-                {Array.isArray(userDetails?.projects) ? userDetails.projects.length : "All"}
-              </Text>
-              <Text className="text-[10px] text-slate-400">Projects Scope</Text>
-            </View>
-
-            <View className="flex-1 bg-slate-50 dark:bg-slate-800/50 p-3 rounded-2xl border border-slate-100 dark:border-slate-800 items-center">
-              <Store size={20} color="#2563EB" className="mb-1" />
-              <Text className="text-base font-bold text-slate-900 dark:text-white">
-                {Array.isArray(userDetails?.stores) ? userDetails.stores.length : "All"}
-              </Text>
-              <Text className="text-[10px] text-slate-400">Stores / HUBs</Text>
-            </View>
-          </View>
-        </Card>
-
-        {/* Subuser Team Delegation Card for Users with canCreateUser */}
-        {Boolean(user?.canCreateUser || (userDetails as any)?.canCreateUser || user?.role === "Admin") && (
-          <Card className="p-4 mb-4">
-            <View className="flex-row items-center justify-between mb-2">
-              <View className="flex-row items-center gap-2">
-                <Users size={18} color="#4F46E5" />
-                <Text className="text-sm font-bold text-slate-900 dark:text-white">
-                  Subuser Team Management
-                </Text>
-              </View>
-              <Badge label="Active Scope" variant="success" size="sm" />
-            </View>
-            <Text className="text-xs text-slate-500 dark:text-slate-400 mb-3">
-              You are authorized to delegate and manage subuser accounts under your team.
-            </Text>
+          {/* OPTION 2: Users & Team Access */}
+          {canManageSubusers && (
             <TouchableOpacity
               activeOpacity={0.7}
               onPress={() => router.push("/users" as any)}
-              className="flex-row items-center justify-between p-3 rounded-xl bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-100 dark:border-indigo-900"
+              style={[
+                styles.optionCard,
+                {
+                  backgroundColor: isDark ? "#18181B" : "#FFFFFF",
+                  borderColor: isDark ? "#27272A" : "#E2E8F0",
+                },
+              ]}
             >
-              <View className="flex-row items-center gap-2.5">
-                <UserCheck size={16} color="#4F46E5" />
-                <Text className="text-xs font-bold text-indigo-600 dark:text-indigo-400">
-                  Manage & Add Subusers
-                </Text>
+              <View
+                style={[
+                  styles.iconContainer,
+                  { backgroundColor: isDark ? "#4C1D95" : "#FAF5FF" },
+                ]}
+              >
+                <Users size={24} color="#9333EA" strokeWidth={2} />
               </View>
-              <ChevronRight size={16} color="#4F46E5" />
+
+              <View style={styles.optionDetails}>
+                <Text
+                  style={[
+                    styles.optionTitle,
+                    { color: isDark ? "#FFFFFF" : "#0F172A" },
+                  ]}
+                >
+                  {isAdmin ? "User Management" : "Subusers"}
+                </Text>
+                <Text
+                  style={[
+                    styles.optionDesc,
+                    { color: isDark ? "#94A3B8" : "#64748B" },
+                  ]}
+                >
+                  Account credentials, team delegation & access permissions.
+                </Text>
+                <View style={styles.actionPromptRow}>
+                  <Text style={[styles.actionPromptText, { color: "#9333EA" }]}>
+                    Manage Accounts
+                  </Text>
+                  <ArrowRight size={13} color="#9333EA" />
+                </View>
+              </View>
+
+              <ChevronRight
+                size={20}
+                color={isDark ? "#52525B" : "#94A3B8"}
+                style={{ marginLeft: 6 }}
+              />
             </TouchableOpacity>
-          </Card>
-        )}
+          )}
 
-        {/* System & API Environment Settings */}
-        <Card className="p-4 mb-4">
-          <Text className="text-sm font-bold text-slate-900 dark:text-white mb-3">
-            Preferences & Configuration
-          </Text>
+          {/* OPTION 3: Reports & Audit */}
+          {(isAdmin || hasPageAccess(userAllowedPages, "/reports")) && (
+            <TouchableOpacity
+              activeOpacity={0.7}
+              onPress={() => router.push("/settings/reports" as any)}
+              style={[
+                styles.optionCard,
+                {
+                  backgroundColor: isDark ? "#18181B" : "#FFFFFF",
+                  borderColor: isDark ? "#27272A" : "#E2E8F0",
+                },
+              ]}
+            >
+              <View
+                style={[
+                  styles.iconContainer,
+                  { backgroundColor: isDark ? "#134E4A" : "#F0FDFA" },
+                ]}
+              >
+                <BarChart3 size={24} color="#0D9488" strokeWidth={2} />
+              </View>
 
-          {/* Theme Mode Toggle Row */}
-          <TouchableOpacity
-            activeOpacity={0.7}
-            onPress={toggleTheme}
-            className="flex-row items-center justify-between py-2.5 border-b border-slate-100 dark:border-slate-800"
-          >
-            <View className="flex-row items-center">
-              {isDark ? (
-                <Sun size={16} color="#F59E0B" className="mr-2.5" />
-              ) : (
-                <Moon size={16} color="#4F46E5" className="mr-2.5" />
-              )}
-              <Text className="text-xs font-medium text-slate-700 dark:text-slate-300 ml-1">
-                Appearance & Theme
-              </Text>
-            </View>
-            <View className="flex-row items-center gap-1.5">
-              <Text className="text-xs font-semibold text-indigo-600 dark:text-indigo-400 capitalize">
-                {isDark ? "Dark Mode" : "Light Mode"}
-              </Text>
-              <ChevronRight size={14} color="#94A3B8" />
-            </View>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            activeOpacity={0.7}
-            onPress={() => router.push("/settings/server" as any)}
-            className="flex-row items-center justify-between py-2 border-b border-slate-100 dark:border-slate-800"
-          >
-            <View className="flex-row items-center flex-1 mr-2">
-              <Server size={14} color="#64748B" className="mr-2" />
-              <View>
-                <Text className="text-xs text-slate-500">API Host URL</Text>
-                <Text className="text-xs font-mono font-medium text-slate-800 dark:text-slate-200" numberOfLines={1}>
-                  {ENV.API_BASE_URL}
+              <View style={styles.optionDetails}>
+                <Text
+                  style={[
+                    styles.optionTitle,
+                    { color: isDark ? "#FFFFFF" : "#0F172A" },
+                  ]}
+                >
+                  Reports & Audit
                 </Text>
+                <Text
+                  style={[
+                    styles.optionDesc,
+                    { color: isDark ? "#94A3B8" : "#64748B" },
+                  ]}
+                >
+                  Operational reports, inventory analytics & audit registers.
+                </Text>
+                <View style={styles.actionPromptRow}>
+                  <Text style={[styles.actionPromptText, { color: "#0D9488" }]}>
+                    View Reports
+                  </Text>
+                  <ArrowRight size={13} color="#0D9488" />
+                </View>
+              </View>
+
+              <ChevronRight
+                size={20}
+                color={isDark ? "#52525B" : "#94A3B8"}
+                style={{ marginLeft: 6 }}
+              />
+            </TouchableOpacity>
+          )}
+
+          {/* OPTION 4: Settings */}
+          {(isAdmin || hasPageAccess(userAllowedPages, "/settings")) && (
+            <TouchableOpacity
+              activeOpacity={0.7}
+              onPress={() => router.push("/settings" as any)}
+              style={[
+                styles.optionCard,
+                {
+                  backgroundColor: isDark ? "#18181B" : "#FFFFFF",
+                  borderColor: isDark ? "#27272A" : "#E2E8F0",
+                },
+              ]}
+            >
+              <View
+                style={[
+                  styles.iconContainer,
+                  { backgroundColor: isDark ? "#27272A" : "#F1F5F9" },
+                ]}
+              >
+                <Settings2 size={24} color="#475569" strokeWidth={2} />
+              </View>
+
+              <View style={styles.optionDetails}>
+                <Text
+                  style={[
+                    styles.optionTitle,
+                    { color: isDark ? "#FFFFFF" : "#0F172A" },
+                  ]}
+                >
+                  System Settings
+                </Text>
+                <Text
+                  style={[
+                    styles.optionDesc,
+                    { color: isDark ? "#94A3B8" : "#64748B" },
+                  ]}
+                >
+                  Configuration preferences, forms & report layouts.
+                </Text>
+                <View style={styles.actionPromptRow}>
+                  <Text style={[styles.actionPromptText, { color: "#475569" }]}>
+                    Configure Settings
+                  </Text>
+                  <ArrowRight size={13} color="#475569" />
+                </View>
+              </View>
+
+              <ChevronRight
+                size={20}
+                color={isDark ? "#52525B" : "#94A3B8"}
+                style={{ marginLeft: 6 }}
+              />
+            </TouchableOpacity>
+          )}
+
+          {/* OPTION 5: Log Out */}
+          <TouchableOpacity
+            activeOpacity={0.7}
+            onPress={handleLogout}
+            style={[
+              styles.optionCard,
+              {
+                backgroundColor: isDark ? "#450A0A" : "#FEF2F2",
+                borderColor: isDark ? "#7F1D1D" : "#FECACA",
+              },
+            ]}
+          >
+            <View
+              style={[
+                styles.iconContainer,
+                { backgroundColor: isDark ? "#7F1D1D" : "#FEE2E2" },
+              ]}
+            >
+              <LogOut size={24} color="#DC2626" strokeWidth={2} />
+            </View>
+
+            <View style={styles.optionDetails}>
+              <Text style={[styles.optionTitle, { color: "#DC2626" }]}>
+                Log Out
+              </Text>
+              <Text
+                style={[
+                  styles.optionDesc,
+                  { color: isDark ? "#FCA5A5" : "#991B1B" },
+                ]}
+              >
+                Sign out of this device session.
+              </Text>
+              <View style={styles.actionPromptRow}>
+                <Text style={[styles.actionPromptText, { color: "#DC2626" }]}>
+                  Sign Out Session
+                </Text>
+                <ArrowRight size={13} color="#DC2626" />
               </View>
             </View>
-            <ChevronRight size={14} color="#94A3B8" />
+
+            <ChevronRight
+              size={20}
+              color={isDark ? "#F87171" : "#F87171"}
+              style={{ marginLeft: 6 }}
+            />
           </TouchableOpacity>
-
-          <TouchableOpacity
-            activeOpacity={0.7}
-            onPress={handleClearCache}
-            className="flex-row items-center justify-between py-2.5 border-b border-slate-100 dark:border-slate-800"
-          >
-            <View className="flex-row items-center">
-              <Database size={14} color="#64748B" className="mr-2" />
-              <Text className="text-xs text-slate-700 dark:text-slate-300">
-                Purge Temporary Cache
-              </Text>
-            </View>
-            <RefreshCw size={14} color="#4F46E5" />
-          </TouchableOpacity>
-
-          <View className="flex-row items-center justify-between pt-2.5">
-            <View className="flex-row items-center">
-              <Info size={14} color="#64748B" className="mr-2" />
-              <Text className="text-xs text-slate-500">Client Build</Text>
-            </View>
-            <Text className="text-xs font-mono text-slate-400">
-              v1.0.0 (SDK 52)
-            </Text>
-          </View>
-        </Card>
-
-        {/* Sign Out Button */}
-        <Button
-          title="Sign Out of Session"
-          variant="destructive"
-          onPress={() => setLogoutModalVisible(true)}
-          icon={<LogOut size={16} color="#FFFFFF" />}
-        />
-      </ScrollView>
-
-      {/* Logout Confirmation Modal */}
-      <ConfirmationDialog
-        visible={logoutModalVisible}
-        title="Sign Out"
-        message="Are you sure you want to log out of your L&T session? You will need to sign in again to access site tools."
-        confirmText="Sign Out"
-        destructive
-        onConfirm={async () => {
-          setLogoutModalVisible(false);
-          await logout();
-        }}
-        onCancel={() => setLogoutModalVisible(false)}
-      />
-    </SafeAreaView>
+        </View>
+      </View>
+    </ScreenWrapper>
   );
 }
+
+const styles = StyleSheet.create({
+  container: {
+    paddingVertical: 4,
+  },
+  sectionHeading: {
+    fontSize: 11.5,
+    fontWeight: "700",
+    letterSpacing: 0.5,
+    marginBottom: 10,
+    paddingHorizontal: 2,
+  },
+  optionsList: {
+    gap: 12,
+  },
+  optionCard: {
+    flexDirection: "row",
+    alignItems: "center",
+    padding: 14,
+    borderRadius: 16,
+    borderWidth: 1,
+    ...Platform.select({
+      ios: {
+        shadowColor: "#000",
+        shadowOffset: { width: 0, height: 2 },
+        shadowOpacity: 0.05,
+        shadowRadius: 6,
+      },
+      android: {
+        elevation: 2,
+      },
+      default: {
+        boxShadow: "0 2px 6px rgba(0, 0, 0, 0.04)",
+      },
+    }),
+  },
+  iconContainer: {
+    width: 48,
+    height: 48,
+    borderRadius: 14,
+    alignItems: "center",
+    justifyContent: "center",
+    marginRight: 14,
+  },
+  optionDetails: {
+    flex: 1,
+  },
+  optionTitle: {
+    fontSize: 15,
+    fontWeight: "700",
+    letterSpacing: -0.2,
+  },
+  optionDesc: {
+    fontSize: 11.5,
+    lineHeight: 15,
+    marginTop: 2,
+  },
+  actionPromptRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    marginTop: 6,
+  },
+  actionPromptText: {
+    fontSize: 11,
+    fontWeight: "700",
+  },
+});

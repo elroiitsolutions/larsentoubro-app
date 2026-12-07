@@ -131,28 +131,6 @@ export default function StoresScreen() {
       subtitle={`${stores.length} Facilities • ${stats.totalAssets} Tracked Assets`}
       showBackButton={false}
       requiredPage="/stores"
-      headerRight={
-        canManageStores ? (
-          <TouchableOpacity
-            activeOpacity={0.75}
-            onPress={() => router.push("/stores/form" as any)}
-            style={{
-              flexDirection: "row",
-              alignItems: "center",
-              gap: 5,
-              backgroundColor: theme.primary,
-              paddingHorizontal: 12,
-              paddingVertical: 7,
-              borderRadius: 10,
-            }}
-          >
-            <Plus size={15} color="#FFFFFF" strokeWidth={2.5} />
-            <Text style={{ color: "#FFFFFF", fontWeight: "700", fontSize: 12 }}>
-              Add Store
-            </Text>
-          </TouchableOpacity>
-        ) : undefined
-      }
     >
       {/* Facility KPI Overview Strip */}
       <View
@@ -263,12 +241,44 @@ export default function StoresScreen() {
           borderColor: theme.border,
         }}
       >
-        <SearchBar
-          value={searchQuery}
-          onChangeText={setSearchQuery}
-          placeholder="Search by store name, yard, incharge..."
-          style={{ marginBottom: 10 }}
-        />
+        <View
+          style={{
+            flexDirection: "row",
+            alignItems: "center",
+            gap: 8,
+            marginBottom: 10,
+          }}
+        >
+          <View style={{ flex: 1 }}>
+            <SearchBar
+              value={searchQuery}
+              onChangeText={setSearchQuery}
+              placeholder="Search store, yard, incharge..."
+            />
+          </View>
+
+          {canManageStores && (
+            <TouchableOpacity
+              activeOpacity={0.75}
+              onPress={() => router.push("/stores/form" as any)}
+              style={{
+                flexDirection: "row",
+                alignItems: "center",
+                justifyContent: "center",
+                gap: 5,
+                backgroundColor: theme.primary,
+                paddingHorizontal: 12,
+                height: 44,
+                borderRadius: 12,
+              }}
+            >
+              <Plus size={15} color="#FFFFFF" strokeWidth={2.5} />
+              <Text style={{ color: "#FFFFFF", fontWeight: "700", fontSize: 12.5 }}>
+                Add Store
+              </Text>
+            </TouchableOpacity>
+          )}
+        </View>
 
         <FlatList
           horizontal

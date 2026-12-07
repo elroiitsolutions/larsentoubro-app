@@ -4,7 +4,6 @@ import {
   Text,
   TouchableOpacity,
   ScrollView,
-  TextInput,
   StyleSheet,
 } from 'react-native';
 import {
@@ -23,9 +22,11 @@ import {
   ClipboardCheck,
   Archive,
   ShieldCheck,
+  X,
 } from 'lucide-react-native';
 import { Modal } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
+import { InlineCalendarPicker } from '@/components/ui/InlineCalendarPicker';
 import { useAppTheme } from '@/context/ThemeContext';
 import { ProjectRecord } from '@/features/projects/types';
 import { StoreRecord } from '@/features/stores/types';
@@ -158,12 +159,38 @@ export const ReportFilterModal: React.FC<ReportFilterModalProps> = ({
 }) => {
   const { theme, isDark } = useAppTheme();
   const [localFilters, setLocalFilters] = useState<ReportFilterState>(filters);
+  const [activeDatePicker, setActiveDatePicker] = useState<'start' | 'end' | null>(null);
 
   useEffect(() => {
     if (visible) {
       setLocalFilters(filters);
+      setActiveDatePicker(null);
     }
   }, [visible, filters]);
+
+  const formatDisplayDate = (dateStr?: string) => {
+    if (!dateStr) return '';
+    try {
+      const parts = dateStr.split('-');
+      if (parts.length === 3) {
+        const dt = new Date(
+          parseInt(parts[0], 10),
+          parseInt(parts[1], 10) - 1,
+          parseInt(parts[2], 10)
+        );
+        if (!isNaN(dt.getTime())) {
+          return dt.toLocaleDateString('en-IN', {
+            day: '2-digit',
+            month: 'short',
+            year: 'numeric',
+          });
+        }
+      }
+      return dateStr;
+    } catch {
+      return dateStr;
+    }
+  };
 
   // Filter stores according to selected project
   const availableStores = useMemo(() => {
@@ -222,6 +249,7 @@ export const ReportFilterModal: React.FC<ReportFilterModalProps> = ({
 
   const handleResetLocal = () => {
     setLocalFilters(DEFAULT_REPORT_FILTERS);
+    setActiveDatePicker(null);
     onReset();
   };
 
@@ -292,55 +320,161 @@ export const ReportFilterModal: React.FC<ReportFilterModalProps> = ({
             )}
           </View>
 
-          {/* Manual Date Inputs */}
-          <View style={{ flexDirection: 'row', gap: 10, marginTop: 8 }}>
+          {/* Calendar Trigger Buttons */}
+          <View style={{ flexDirection: 'row', gap: 10, marginTop: 10 }}>
             <View style={{ flex: 1 }}>
               <Text style={[styles.inputLabel, { color: theme.textSecondary }]}>From Date</Text>
-              <TextInput
+              <TouchableOpacity
+                activeOpacity={0.75}
+                onPress={() =>
+                  setActiveDatePicker((prev) => (prev === 'start' ? null : 'start'))
+                }
                 style={[
-                  styles.dateInput,
+                  styles.dateTrigger,
                   {
                     backgroundColor: isDark ? '#1E293B' : '#F8FAFC',
-                    borderColor: theme.border,
-                    color: theme.text,
+                    borderColor:
+                      activeDatePicker === 'start' ? theme.primary : theme.border,
                   },
                 ]}
-                placeholder="YYYY-MM-DD"
-                placeholderTextColor="#94A3B8"
-                value={localFilters.startDate || ''}
-                onChangeText={(txt) =>
-                  setLocalFilters((prev) => ({
-                    ...prev,
-                    startDate: txt,
-                    datePreset: 'all',
-                  }))
-                }
-              />
+              >
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flex: 1 }}>
+                  <Calendar
+                    size={13}
+                    color={activeDatePicker === 'start' ? theme.primary : '#64748B'}
+                  />
+                  <Text
+                    style={{
+                      fontSize: 11.5,
+                      fontWeight: localFilters.startDate ? '600' : '500',
+                      color: localFilters.startDate ? theme.text : '#94A3B8',
+                      flexShrink: 1,
+                    }}
+                    numberOfLines={1}
+                  >
+                    {localFilters.startDate
+                      ? formatDisplayDate(localFilters.startDate)
+                      : 'Pick date'}
+                  </Text>
+                </View>
+
+                {Boolean(localFilters.startDate) && (
+                  <TouchableOpacity
+                    activeOpacity={0.7}
+                    hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                    onPress={() =>
+                      setLocalFilters((prev) => ({
+                        ...prev,
+                        startDate: '',
+                        datePreset: 'all',
+                      }))
+                    }
+                    style={{ paddingLeft: 4 }}
+                  >
+                    <X size={12} color="#64748B" />
+                  </TouchableOpacity>
+                )}
+              </TouchableOpacity>
             </View>
+
             <View style={{ flex: 1 }}>
               <Text style={[styles.inputLabel, { color: theme.textSecondary }]}>To Date</Text>
-              <TextInput
+              <TouchableOpacity
+                activeOpacity={0.75}
+                onPress={() =>
+                  setActiveDatePicker((prev) => (prev === 'end' ? null : 'end'))
+                }
                 style={[
-                  styles.dateInput,
+                  styles.dateTrigger,
                   {
                     backgroundColor: isDark ? '#1E293B' : '#F8FAFC',
-                    borderColor: theme.border,
-                    color: theme.text,
+                    borderColor:
+                      activeDatePicker === 'end' ? theme.primary : theme.border,
                   },
                 ]}
-                placeholder="YYYY-MM-DD"
-                placeholderTextColor="#94A3B8"
-                value={localFilters.endDate || ''}
-                onChangeText={(txt) =>
-                  setLocalFilters((prev) => ({
-                    ...prev,
-                    endDate: txt,
-                    datePreset: 'all',
-                  }))
-                }
-              />
+              >
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flex: 1 }}>
+                  <Calendar
+                    size={13}
+                    color={activeDatePicker === 'end' ? theme.primary : '#64748B'}
+                  />
+                  <Text
+                    style={{
+                      fontSize: 11.5,
+                      fontWeight: localFilters.endDate ? '600' : '500',
+                      color: localFilters.endDate ? theme.text : '#94A3B8',
+                      flexShrink: 1,
+                    }}
+                    numberOfLines={1}
+                  >
+                    {localFilters.endDate
+                      ? formatDisplayDate(localFilters.endDate)
+                      : 'Pick date'}
+                  </Text>
+                </View>
+
+                {Boolean(localFilters.endDate) && (
+                  <TouchableOpacity
+                    activeOpacity={0.7}
+                    hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                    onPress={() =>
+                      setLocalFilters((prev) => ({
+                        ...prev,
+                        endDate: '',
+                        datePreset: 'all',
+                      }))
+                    }
+                    style={{ paddingLeft: 4 }}
+                  >
+                    <X size={12} color="#64748B" />
+                  </TouchableOpacity>
+                )}
+              </TouchableOpacity>
             </View>
           </View>
+
+          {activeDatePicker !== null && (
+            <InlineCalendarPicker
+              title={activeDatePicker === 'start' ? 'Select From Date' : 'Select To Date'}
+              accentColor={theme.primary}
+              selectedDate={
+                activeDatePicker === 'start'
+                  ? localFilters.startDate || ''
+                  : localFilters.endDate || ''
+              }
+              minDate={
+                activeDatePicker === 'end' && localFilters.startDate
+                  ? localFilters.startDate
+                  : undefined
+              }
+              highlightDate={
+                activeDatePicker === 'start'
+                  ? localFilters.endDate || undefined
+                  : localFilters.startDate || undefined
+              }
+              onSelectDate={(dateStr) => {
+                setLocalFilters((prev) => {
+                  if (activeDatePicker === 'start') {
+                    const nextEnd =
+                      prev.endDate && prev.endDate < dateStr ? '' : prev.endDate;
+                    return {
+                      ...prev,
+                      startDate: dateStr,
+                      endDate: nextEnd,
+                      datePreset: 'all',
+                    };
+                  }
+                  return {
+                    ...prev,
+                    endDate: dateStr,
+                    datePreset: 'all',
+                  };
+                });
+                setActiveDatePicker(null);
+              }}
+              onClose={() => setActiveDatePicker(null)}
+            />
+          )}
         </View>
 
         {/* SECTION: Project Scoping (All tabs except logins) */}
@@ -760,12 +894,14 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     marginBottom: 4,
   },
-  dateInput: {
-    height: 36,
+  dateTrigger: {
+    height: 38,
     borderWidth: 1,
-    borderRadius: 8,
+    borderRadius: 10,
     paddingHorizontal: 10,
-    fontSize: 11,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
   },
   footer: {
     flexDirection: 'row',

@@ -9,22 +9,53 @@ import {
   RefreshControl,
   Platform,
 } from "react-native";
+import * as DocumentPicker from "expo-document-picker";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { Building2, SlidersHorizontal, CheckCircle2, UserCheck, ShieldCheck } from "lucide-react-native";
+import {
+  Building2,
+  SlidersHorizontal,
+  CheckCircle2,
+  FileText,
+  UploadCloud,
+  ChevronRight,
+} from "lucide-react-native";
 import { ScreenWrapper } from "@/components/layout/ScreenWrapper";
 import { useAppTheme } from "@/context/ThemeContext";
+import { useAuthStore } from "@/features/auth/store/authStore";
 import { Button } from "@/components/ui/Button";
+import {
+  DocumentAttachmentSection,
+  QueuedDocument,
+  buildDocumentFormData,
+} from "@/components/common/DocumentAttachmentSection";
 import { profileService } from "@/features/profiles/services/profileService";
-import { ProfileType } from "@/features/profiles/types";
+import { ProfileDocument, ProfileType } from "@/features/profiles/types";
 import { formService, FormDefinition, FormFieldDefinition } from "@/services/formService";
 import { DynamicFormRenderer } from "@/components/common/DynamicFormRenderer";
 import { validateEmail, validateIndianMobile } from "@/utils/validation";
 
-const PROFILE_TYPES: { label: string; value: ProfileType }[] = [
-  { label: "Subcontractor", value: "Subcontractor" },
-  { label: "Scrap Dealer", value: "ScrapDealer" },
-  { label: "Supplier", value: "Supplier" },
+const DOCUMENT_CATEGORIES = [
+  "Aadhaar Card",
+  "PAN Card",
+  "GST Certificate",
+  "Business Agreement",
+  "Trade License",
+  "Scrap License",
+  "Other",
 ];
+
+const getProfileTypeLabel = (type: ProfileType): string => {
+  switch (type) {
+    case "Subcontractor":
+      return "Subcontractor";
+    case "ScrapDealer":
+      return "Scrap Dealer";
+    case "Supplier":
+      return "Supplier";
+    default:
+      return "Profile";
+  }
+};
 
 const getSlugForType = (type: ProfileType): string => {
   switch (type) {
@@ -125,6 +156,7 @@ export default function ProfileFormScreen() {
   }>();
   const router = useRouter();
   const { theme, isDark } = useAppTheme();
+  const { user } = useAuthStore();
 
   const isEditing = !!id;
   const [loading, setLoading] = useState(isEditing);
@@ -140,6 +172,15 @@ export default function ProfileFormScreen() {
   const [fields, setFields] = useState<FormFieldDefinition[]>([]);
   const [values, setValues] = useState<Record<string, any>>({ status: "Active" });
   const [errors, setErrors] = useState<Record<string, string>>({});
+
+  // Tab & Document Uploads State (matches Web ProfileFormModal)
+  const [activeTab, setActiveTab] = useState<"details" | "documents">("details");
+  const [documents, setDocuments] = useState<ProfileDocument[]>([]);
+  const [queuedDocuments, setQueuedDocuments] = useState<QueuedDocument[]>([]);
+  const [docCategory, setDocCategory] = useState<string>("Aadhaar Card");
+  const [docTitle, setDocTitle] = useState<string>("");
+  const [selectedFile, setSelectedFile] = useState<DocumentPicker.DocumentPickerAsset | null>(null);
+  const [uploadingDoc, setUploadingDoc] = useState<boolean>(false);
 
   // 1. Fetch Dynamic Form Schema configured in Form Management
   const loadSchema = useCallback(async (typeToLoad: ProfileType) => {
@@ -204,6 +245,7 @@ export default function ProfileFormScreen() {
         }
 
         setValues(initialVals);
+        setDocuments(Array.isArray(p.documents) ? p.documents : []);
       }
     } catch (err: any) {
       Alert.alert("Error", err?.message || "Failed to load profile details.");
@@ -231,13 +273,6 @@ export default function ProfileFormScreen() {
     }
   };
 
-  const handleProfileTypeChange = (newType: ProfileType) => {
-    if (profileType === newType) return;
-    setProfileType(newType);
-    setErrors({});
-    loadSchema(newType);
-  };
-
   const handleChange = (fieldName: string, val: any) => {
     let formatted = val;
     if (fieldName === "code" || fieldName === "gstNumber" || fieldName === "panNumber") {
@@ -257,6 +292,77 @@ export default function ProfileFormScreen() {
         return copy;
       });
     }
+  };
+
+  const handleUploadOrQueueDocument = async () => {
+    if (!selectedFile) {
+      Alert.alert("No File Selected", "Please select a document file first.");
+      return;
+    }
+
+    if (!isEditing || !id) {
+      const newQueued: QueuedDocument = {
+        localId: `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+        file: selectedFile,
+        title: docTitle.trim() || selectedFile.name || docCategory,
+        documentType: docCategory,
+      };
+      setQueuedDocuments((prev) => [...prev, newQueued]);
+      setSelectedFile(null);
+      setDocTitle("");
+      return;
+    }
+
+    setUploadingDoc(true);
+    try {
+      const formData = buildDocumentFormData(selectedFile, docTitle, docCategory);
+      const res = await profileService.uploadDocument(id, formData, profileType);
+      if (res?.success && res?.data) {
+        setDocuments(Array.isArray(res.data.documents) ? res.data.documents : []);
+        setSelectedFile(null);
+        setDocTitle("");
+        Alert.alert("Success", "Document uploaded successfully.");
+      } else {
+        Alert.alert("Upload Failed", res?.message || "Failed to upload document.");
+      }
+    } catch (err: any) {
+      Alert.alert(
+        "Upload Failed",
+        err?.response?.data?.message || err?.message || "Error uploading document."
+      );
+    } finally {
+      setUploadingDoc(false);
+    }
+  };
+
+  const handleRemoveQueuedDoc = (localId: string) => {
+    setQueuedDocuments((prev) => prev.filter((d) => d.localId !== localId));
+  };
+
+  const handleDeleteUploadedDoc = (docId?: string) => {
+    if (!docId || !id) return;
+    Alert.alert("Delete Document", "Remove this uploaded document from the profile?", [
+      { text: "Cancel", style: "cancel" },
+      {
+        text: "Delete",
+        style: "destructive",
+        onPress: async () => {
+          try {
+            const res = await profileService.deleteDocument(id, docId);
+            if (res?.success && res?.data) {
+              setDocuments(Array.isArray(res.data.documents) ? res.data.documents : []);
+            } else {
+              Alert.alert("Delete Failed", res?.message || "Could not remove document.");
+            }
+          } catch (err: any) {
+            Alert.alert(
+              "Delete Failed",
+              err?.response?.data?.message || err?.message || "Error deleting document."
+            );
+          }
+        },
+      },
+    ]);
   };
 
   const handleSubmit = async () => {
@@ -310,6 +416,7 @@ export default function ProfileFormScreen() {
 
     if (Object.keys(newErrors).length > 0) {
       setErrors(newErrors);
+      setActiveTab("details");
       Alert.alert(
         "Required Fields Missing",
         "Please fill in all mandatory fields configured in Form Management before submitting."
@@ -375,18 +482,65 @@ export default function ProfileFormScreen() {
         licenseNumber: String(values.licenseNumber || "").trim(),
         status: values.status || "Active",
         customFields,
+        ...(!isEditing && user
+          ? {
+              createdBy: {
+                _id: user.id || (user as any)._id || null,
+                name: user.name || (user as any).username || "User",
+                email: user.email || "",
+                role: user.role || "User",
+              },
+            }
+          : {}),
       };
 
       if (isEditing && id) {
         await profileService.updateProfile(id, payload);
+        if (selectedFile) {
+          const extraFormData = buildDocumentFormData(selectedFile, docTitle, docCategory);
+          await profileService.uploadDocument(id, extraFormData, profileType).catch(() => {});
+          setSelectedFile(null);
+          setDocTitle("");
+        }
         Alert.alert("Success", "Profile updated successfully.", [
           { text: "OK", onPress: () => router.back() },
         ]);
       } else {
-        await profileService.createProfile(payload);
-        Alert.alert("Success", "Profile registered successfully.", [
-          { text: "OK", onPress: () => router.back() },
-        ]);
+        const createRes = await profileService.createProfile(payload);
+        const createdId = createRes?.data?._id;
+        const pendingUploads: QueuedDocument[] = [...queuedDocuments];
+        if (selectedFile) {
+          pendingUploads.push({
+            localId: "pending_current",
+            file: selectedFile,
+            title: docTitle.trim() || selectedFile.name || docCategory,
+            documentType: docCategory,
+          });
+        }
+
+        let failedDocs = 0;
+        if (createdId && pendingUploads.length > 0) {
+          for (const item of pendingUploads) {
+            try {
+              const docFormData = buildDocumentFormData(item.file, item.title, item.documentType);
+              await profileService.uploadDocument(createdId, docFormData, profileType);
+            } catch {
+              failedDocs += 1;
+            }
+          }
+        }
+
+        if (failedDocs > 0) {
+          Alert.alert(
+            "Profile Created",
+            `Profile registered, but ${failedDocs} document(s) failed to upload. You can re-upload them from Edit Profile.`,
+            [{ text: "OK", onPress: () => router.back() }]
+          );
+        } else {
+          Alert.alert("Success", "Profile registered successfully.", [
+            { text: "OK", onPress: () => router.back() },
+          ]);
+        }
       }
     } catch (err: any) {
       Alert.alert(
@@ -400,13 +554,17 @@ export default function ProfileFormScreen() {
 
   const activeSlug = getSlugForType(profileType);
 
+  const totalDocCount = documents.length + queuedDocuments.length + (selectedFile ? 1 : 0);
+
+  const profileTypeLabel = getProfileTypeLabel(profileType);
+
   return (
     <ScreenWrapper
-      title={isEditing ? "Edit Profile" : "Register Profile"}
+      title={isEditing ? `Edit ${profileTypeLabel}` : `Register ${profileTypeLabel}`}
       subtitle={
-        formDef?.name
-          ? `${formDef.name} (${fields.length} Fields)`
-          : `${profileType} Profile`
+        isEditing
+          ? values.name || "Vendor / Contact Profile"
+          : "Register Profile & Compliance Details"
       }
       showBack
       requiredPage="/profiles"
@@ -420,9 +578,10 @@ export default function ProfileFormScreen() {
         </View>
       ) : (
         <ScrollView
-          style={{ flex: 1 }}
+          style={{ flex: 1, backgroundColor: isDark ? "#121212" : "#F8FAFC" }}
           contentContainerStyle={{ padding: 16, paddingBottom: 40 }}
           showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
           refreshControl={
             <RefreshControl
               refreshing={refreshing}
@@ -432,181 +591,234 @@ export default function ProfileFormScreen() {
             />
           }
         >
-          {/* Notice Banner */}
+          {/* Profile Details / Documents Tab Bar (Matches Web) */}
           <View
             style={{
-              padding: 12,
+              flexDirection: "row",
+              backgroundColor: isDark ? "#1E1E1E" : "#E2E8F0",
               borderRadius: 12,
-              backgroundColor: isDark ? "rgba(59, 130, 246, 0.15)" : "#EFF6FF",
-              borderWidth: 1,
-              borderColor: isDark ? "rgba(59, 130, 246, 0.3)" : "#BFDBFE",
-              flexDirection: "row",
-              alignItems: "center",
-              gap: 10,
+              padding: 4,
               marginBottom: 14,
+              gap: 4,
             }}
           >
-            <ShieldCheck size={18} color="#3B82F6" />
-            <Text
+            <TouchableOpacity
+              activeOpacity={0.75}
+              onPress={() => setActiveTab("details")}
               style={{
-                fontSize: 11,
-                lineHeight: 16,
-                color: isDark ? "#93C5FD" : "#1D4ED8",
                 flex: 1,
-              }}
-            >
-              <Text style={{ fontWeight: "bold" }}>Business Contact Profile:</Text> Fields are dynamically loaded from Form Management ({activeSlug}).
-            </Text>
-          </View>
-
-          {/* Profile Type Selector (Only on new registration) */}
-          <View
-            style={{
-              marginBottom: 14,
-              backgroundColor: isDark ? "#1E293B" : "#FFFFFF",
-              borderRadius: 16,
-              borderWidth: 1,
-              borderColor: isDark ? "#334155" : "#E2E8F0",
-              padding: 14,
-            }}
-          >
-            <Text
-              style={{
-                fontSize: 11,
-                fontWeight: "700",
-                textTransform: "uppercase",
-                letterSpacing: 0.8,
-                color: isDark ? "#94A3B8" : "#475569",
-                marginBottom: 10,
-              }}
-            >
-              Profile Type
-            </Text>
-            <View style={{ flexDirection: "row", gap: 8 }}>
-              {PROFILE_TYPES.map((t) => {
-                const isSelected = profileType === t.value;
-                return (
-                  <TouchableOpacity
-                    key={t.value}
-                    activeOpacity={0.7}
-                    disabled={isEditing}
-                    onPress={() => handleProfileTypeChange(t.value)}
-                    style={{
-                      flex: 1,
-                      paddingVertical: 10,
-                      alignItems: "center",
-                      borderRadius: 10,
-                      backgroundColor: isSelected
-                        ? theme.primary
-                        : isDark
-                        ? "#0F172A"
-                        : "#F1F5F9",
-                      borderWidth: 1,
-                      borderColor: isSelected ? theme.primary : theme.border,
-                      opacity: isEditing && !isSelected ? 0.4 : 1,
-                    }}
-                  >
-                    <Text
-                      style={{
-                        fontSize: 11,
-                        fontWeight: "700",
-                        color: isSelected ? "#FFFFFF" : theme.text,
-                      }}
-                    >
-                      {t.label}
-                    </Text>
-                  </TouchableOpacity>
-                );
-              })}
-            </View>
-          </View>
-
-          {/* Form Management Schema Indicator Banner */}
-          <View
-            style={{
-              flexDirection: "row",
-              alignItems: "center",
-              justifyContent: "space-between",
-              paddingHorizontal: 14,
-              paddingVertical: 10,
-              backgroundColor: isDark ? "#1E293B" : "#F8FAFC",
-              borderRadius: 14,
-              marginBottom: 14,
-              borderWidth: 1,
-              borderColor: theme.border,
-            }}
-          >
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flex: 1 }}>
-              <SlidersHorizontal size={15} color={theme.primary} />
-              <View style={{ flex: 1 }}>
-                <Text
-                  style={{
-                    fontSize: 12,
-                    fontWeight: "700",
-                    color: theme.text,
-                  }}
-                  numberOfLines={1}
-                >
-                  {formDef?.name || `${profileType} Form Schema`}
-                </Text>
-                <Text
-                  style={{
-                    fontSize: 10,
-                    color: theme.textSecondary,
-                  }}
-                  numberOfLines={1}
-                >
-                  {fields.length} {fields.length === 1 ? "field" : "fields"} configured in Form Management
-                </Text>
-              </View>
-            </View>
-
-            <View
-              style={{
-                backgroundColor: isDark ? "#064E3B" : "#D1FAE5",
-                paddingHorizontal: 8,
-                paddingVertical: 3,
-                borderRadius: 6,
-                flexDirection: "row",
+                paddingVertical: 9,
+                borderRadius: 9,
                 alignItems: "center",
-                gap: 4,
+                justifyContent: "center",
+                backgroundColor:
+                  activeTab === "details"
+                    ? theme.primary
+                    : "transparent",
               }}
             >
-              <CheckCircle2 size={11} color="#059669" />
               <Text
                 style={{
-                  fontSize: 10,
-                  fontWeight: "700",
-                  color: "#059669",
-                  fontFamily: Platform.OS === "ios" ? "Menlo" : "monospace",
+                  fontSize: 12.5,
+                  fontWeight: activeTab === "details" ? "700" : "600",
+                  color: activeTab === "details" ? "#FFFFFF" : theme.textSecondary,
                 }}
               >
-                {activeSlug}
+                Profile Details
               </Text>
-            </View>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              activeOpacity={0.75}
+              onPress={() => setActiveTab("documents")}
+              style={{
+                flex: 1,
+                flexDirection: "row",
+                paddingVertical: 9,
+                borderRadius: 9,
+                alignItems: "center",
+                justifyContent: "center",
+                gap: 6,
+                backgroundColor:
+                  activeTab === "documents"
+                    ? theme.primary
+                    : "transparent",
+              }}
+            >
+              <FileText
+                size={14}
+                color={activeTab === "documents" ? "#FFFFFF" : theme.textSecondary}
+              />
+              <Text
+                style={{
+                  fontSize: 12.5,
+                  fontWeight: activeTab === "documents" ? "700" : "600",
+                  color: activeTab === "documents" ? "#FFFFFF" : theme.textSecondary,
+                }}
+              >
+                Documents ({totalDocCount})
+              </Text>
+            </TouchableOpacity>
           </View>
 
-          {/* Loading Schema Indicator */}
-          {loadingSchema ? (
-            <View style={{ padding: 30, alignItems: "center" }}>
-              <ActivityIndicator size="small" color={theme.primary} />
-              <Text style={{ marginTop: 8, fontSize: 12, color: theme.textSecondary }}>
-                Loading {profileType} fields...
-              </Text>
-            </View>
+          {activeTab === "details" ? (
+            <>
+              {/* Form Management Schema Indicator Banner */}
+              <View
+                style={{
+                  flexDirection: "row",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  paddingHorizontal: 14,
+                  paddingVertical: 10,
+                  backgroundColor: isDark ? "#1E293B" : "#F8FAFC",
+                  borderRadius: 14,
+                  marginBottom: 14,
+                  borderWidth: 1,
+                  borderColor: theme.border,
+                }}
+              >
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flex: 1 }}>
+                  <SlidersHorizontal size={15} color={theme.primary} />
+                  <View style={{ flex: 1 }}>
+                    <Text
+                      style={{
+                        fontSize: 12,
+                        fontWeight: "700",
+                        color: theme.text,
+                      }}
+                      numberOfLines={1}
+                    >
+                      {formDef?.name || `${profileType} Form Schema`}
+                    </Text>
+                    <Text
+                      style={{
+                        fontSize: 10,
+                        color: theme.textSecondary,
+                      }}
+                      numberOfLines={1}
+                    >
+                      {fields.length} {fields.length === 1 ? "field" : "fields"} configured in Form Management
+                    </Text>
+                  </View>
+                </View>
+
+                <View
+                  style={{
+                    backgroundColor: isDark ? "#064E3B" : "#D1FAE5",
+                    paddingHorizontal: 8,
+                    paddingVertical: 3,
+                    borderRadius: 6,
+                    flexDirection: "row",
+                    alignItems: "center",
+                    gap: 4,
+                  }}
+                >
+                  <CheckCircle2 size={11} color="#059669" />
+                  <Text
+                    style={{
+                      fontSize: 10,
+                      fontWeight: "700",
+                      color: "#059669",
+                      fontFamily: Platform.OS === "ios" ? "Menlo" : "monospace",
+                    }}
+                  >
+                    {activeSlug}
+                  </Text>
+                </View>
+              </View>
+
+              {/* Loading Schema Indicator */}
+              {loadingSchema ? (
+                <View style={{ padding: 30, alignItems: "center" }}>
+                  <ActivityIndicator size="small" color={theme.primary} />
+                  <Text style={{ marginTop: 8, fontSize: 12, color: theme.textSecondary }}>
+                    Loading {profileType} fields...
+                  </Text>
+                </View>
+              ) : (
+                /* Dynamic Form Renderer - ONLY renders fields configured in Form Management */
+                <DynamicFormRenderer
+                  fields={fields}
+                  values={values}
+                  errors={errors}
+                  onChange={handleChange}
+                  cardStyle={true}
+                />
+              )}
+
+              {/* Quick Jump to Documents Section */}
+              <TouchableOpacity
+                activeOpacity={0.75}
+                onPress={() => setActiveTab("documents")}
+                style={{
+                  flexDirection: "row",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  backgroundColor: isDark ? "#1E1E1E" : "#FFFFFF",
+                  borderWidth: 1,
+                  borderColor: totalDocCount > 0 ? theme.primary : isDark ? "#2E2E33" : "#E2E8F0",
+                  borderRadius: 14,
+                  padding: 14,
+                  marginTop: 4,
+                  marginBottom: 8,
+                }}
+              >
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 10, flex: 1 }}>
+                  <View
+                    style={{
+                      width: 38,
+                      height: 38,
+                      borderRadius: 10,
+                      backgroundColor: isDark ? "rgba(79, 70, 229, 0.18)" : "#EEF2FF",
+                      alignItems: "center",
+                      justifyContent: "center",
+                    }}
+                  >
+                    <UploadCloud size={18} color={theme.primary} />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={{ fontSize: 13, fontWeight: "700", color: theme.text }}>
+                      Upload Compliance Documents ({totalDocCount})
+                    </Text>
+                    <Text style={{ fontSize: 11, color: theme.textSecondary, marginTop: 2 }}>
+                      Attach Aadhaar, PAN, GST Certificate, Agreement or Trade License
+                    </Text>
+                  </View>
+                </View>
+                <ChevronRight size={18} color={theme.textSecondary} />
+              </TouchableOpacity>
+            </>
           ) : (
-            /* Dynamic Form Renderer - ONLY renders fields configured in Form Management */
-            <DynamicFormRenderer
-              fields={fields}
-              values={values}
-              errors={errors}
-              onChange={handleChange}
-              cardStyle={true}
+            <DocumentAttachmentSection
+              categories={DOCUMENT_CATEGORIES}
+              docCategory={docCategory}
+              onChangeCategory={setDocCategory}
+              docTitle={docTitle}
+              onChangeTitle={setDocTitle}
+              selectedFile={selectedFile}
+              onChangeSelectedFile={setSelectedFile}
+              isEdit={isEditing}
+              uploading={uploadingDoc}
+              onUploadOrQueue={handleUploadOrQueueDocument}
+              documents={documents}
+              queuedDocuments={queuedDocuments}
+              onRemoveQueued={handleRemoveQueuedDoc}
+              onDeleteUploaded={handleDeleteUploadedDoc}
+              getDownloadUrl={(doc) =>
+                doc.fileName
+                  ? profileService.getDocumentDownloadUrl(doc.fileName)
+                  : doc.fileUrl
+              }
+              uploadTitle="Upload New Document (Aadhaar, PAN, GST, Agreement, License)"
+              titlePlaceholder="e.g. GST Certificate 2026-27 or PAN Verification"
+              emptySubtitle="Upload Aadhaar, PAN, GST certificate, agreements, or trade licenses above."
+              pendingFooterNote="Attached documents will upload automatically when you tap Create Profile."
             />
           )}
 
           {/* Action Buttons */}
-          <View style={{ flexDirection: "row", gap: 10, marginTop: 10 }}>
+          <View style={{ flexDirection: "row", gap: 10, marginTop: 14 }}>
             <View style={{ flex: 1 }}>
               <Button
                 title="Cancel"

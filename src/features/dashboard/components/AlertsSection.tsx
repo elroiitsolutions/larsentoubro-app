@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from "react";
+import React, { useState, useMemo, useEffect } from "react";
 import { View, Text, TouchableOpacity, Platform, ScrollView } from "react-native";
 import {
   AlertTriangle,
@@ -15,6 +15,27 @@ import {
 import { AlertItem } from "../types";
 import { useAppTheme } from "@/context/ThemeContext";
 
+const ONE_WEEK_MS = 7 * 24 * 60 * 60 * 1000;
+
+const getAutoClearLabel = (alert: AlertItem, nowMs: number): string | null => {
+  const expiryMs = alert.expiresAt
+    ? new Date(alert.expiresAt).getTime()
+    : alert.date
+    ? new Date(alert.date).getTime() + ONE_WEEK_MS
+    : NaN;
+
+  if (isNaN(expiryMs)) return null;
+  const remainingMs = expiryMs - nowMs;
+  if (remainingMs <= 0) return null;
+
+  const remainingHours = Math.ceil(remainingMs / (60 * 60 * 1000));
+  if (remainingHours < 24) {
+    return `Auto-clears in ${remainingHours}h`;
+  }
+  const remainingDays = Math.ceil(remainingMs / (24 * 60 * 60 * 1000));
+  return `Auto-clears in ${remainingDays}d`;
+};
+
 interface AlertsSectionProps {
   alerts: AlertItem[];
   onAlertPress?: (alert: AlertItem) => void;
@@ -28,13 +49,43 @@ export const AlertsSection: React.FC<AlertsSectionProps> = ({
   const [selectedTab, setSelectedTab] = useState<"all" | "missing" | "expired" | "other">("all");
   const [expanded, setExpanded] = useState(false);
 
+  // Live clock tick (every 60s) so alerts crossing 7 days auto-delete in real time
+  const [now, setNow] = useState(() => Date.now());
+
+  useEffect(() => {
+    const timer = setInterval(() => {
+      setNow(Date.now());
+    }, 60 * 1000);
+    return () => clearInterval(timer);
+  }, []);
+
+  // Exclude repair / damaged tools AND auto-delete alerts older than 1 week (7 days)
+  const activeAlerts = useMemo(() => {
+    const cutoff = now - ONE_WEEK_MS;
+    return (alerts || []).filter((a) => {
+      const t = (a.type || "").toLowerCase();
+      const title = (a.title || "").toLowerCase();
+      if (t.includes("repair") || t.includes("damaged") || title.includes("repair") || title.includes("damaged")) {
+        return false;
+      }
+      if (a.expiresAt) {
+        const expTime = new Date(a.expiresAt).getTime();
+        if (!isNaN(expTime) && expTime <= now) return false;
+      } else if (a.date) {
+        const alertTime = new Date(a.date).getTime();
+        if (!isNaN(alertTime) && alertTime < cutoff) return false;
+      }
+      return true;
+    });
+  }, [alerts, now]);
+
   // Group counts
   const counts = useMemo(() => {
     let missing = 0;
     let expired = 0;
     let other = 0;
 
-    alerts.forEach((a) => {
+    activeAlerts.forEach((a) => {
       const t = (a.type || "").toLowerCase();
       if (t.includes("missing")) {
         missing++;
@@ -45,25 +96,32 @@ export const AlertsSection: React.FC<AlertsSectionProps> = ({
       }
     });
 
-    return { all: alerts.length, missing, expired, other };
-  }, [alerts]);
+    return { all: activeAlerts.length, missing, expired, other };
+  }, [activeAlerts]);
+
+  // Reset selected tab if its count drops to 0 after auto-expiry
+  useEffect(() => {
+    if (selectedTab === "missing" && counts.missing === 0) setSelectedTab("all");
+    else if (selectedTab === "expired" && counts.expired === 0) setSelectedTab("all");
+    else if (selectedTab === "other" && counts.other === 0) setSelectedTab("all");
+  }, [selectedTab, counts]);
 
   // Filtered list
   const filteredAlerts = useMemo(() => {
     if (selectedTab === "missing") {
-      return alerts.filter((a) => (a.type || "").toLowerCase().includes("missing"));
+      return activeAlerts.filter((a) => (a.type || "").toLowerCase().includes("missing"));
     }
     if (selectedTab === "expired") {
-      return alerts.filter((a) => (a.type || "").toLowerCase().includes("expired"));
+      return activeAlerts.filter((a) => (a.type || "").toLowerCase().includes("expired"));
     }
     if (selectedTab === "other") {
-      return alerts.filter((a) => {
+      return activeAlerts.filter((a) => {
         const t = (a.type || "").toLowerCase();
         return !t.includes("missing") && !t.includes("expired");
       });
     }
-    return alerts;
-  }, [alerts, selectedTab]);
+    return activeAlerts;
+  }, [activeAlerts, selectedTab]);
 
   const displayAlerts = expanded ? filteredAlerts : filteredAlerts.slice(0, 4);
 
@@ -195,7 +253,7 @@ export const AlertsSection: React.FC<AlertsSectionProps> = ({
               >
                 Alerts & Action Required
               </Text>
-              {alerts.length > 0 && (
+              {activeAlerts.length > 0 && (
                 <View
                   style={{
                     width: 6,
@@ -214,13 +272,13 @@ export const AlertsSection: React.FC<AlertsSectionProps> = ({
               }}
               numberOfLines={1}
             >
-              Critical operational alerts requiring immediate management
+              Critical operational alerts (auto-cleared after 7 days)
             </Text>
           </View>
         </View>
 
         {/* Right Active Items Badge with soft pill styling */}
-        {alerts.length > 0 && (
+        {activeAlerts.length > 0 && (
           <View
             style={{
               backgroundColor: isDark ? "rgba(220, 38, 38, 0.2)" : "#FEE2E2",
@@ -236,14 +294,14 @@ export const AlertsSection: React.FC<AlertsSectionProps> = ({
           >
             <AlertTriangle size={10} color={isDark ? "#F87171" : "#B91C1C"} />
             <Text style={{ fontSize: 9.5, fontWeight: "800", color: isDark ? "#FCA5A5" : "#991B1B" }}>
-              {alerts.length} Active Items
+              {activeAlerts.length} Active Items
             </Text>
           </View>
         )}
       </View>
 
       {/* Filter Tabs Bar */}
-      {alerts.length > 0 && (
+      {activeAlerts.length > 0 && (
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
@@ -580,6 +638,7 @@ export const AlertsSection: React.FC<AlertsSectionProps> = ({
             const storeName =
               alert.store?.name ||
               (typeof alert.store === "string" ? alert.store : null);
+            const autoClearLabel = getAutoClearLabel(alert, now);
 
             return (
               <TouchableOpacity
@@ -681,6 +740,33 @@ export const AlertsSection: React.FC<AlertsSectionProps> = ({
                             }}
                           >
                             {alert.toolId}
+                          </Text>
+                        </View>
+                      )}
+
+                      {autoClearLabel && (
+                        <View
+                          style={{
+                            flexDirection: "row",
+                            alignItems: "center",
+                            gap: 2.5,
+                            backgroundColor: isDark ? "#262626" : "#F1F5F9",
+                            paddingHorizontal: 5,
+                            paddingVertical: 1,
+                            borderRadius: 4,
+                            borderWidth: 1,
+                            borderColor: isDark ? "#333333" : "#E2E8F0",
+                          }}
+                        >
+                          <Clock size={8.5} color={isDark ? "#94A3B8" : "#64748B"} />
+                          <Text
+                            style={{
+                              fontSize: 8.5,
+                              fontWeight: "600",
+                              color: isDark ? "#94A3B8" : "#64748B",
+                            }}
+                          >
+                            {autoClearLabel}
                           </Text>
                         </View>
                       )}

@@ -40,6 +40,7 @@ import { useSidebarStore } from "@/store/sidebarStore";
 import { useAppTheme } from "@/context/ThemeContext";
 import { useAuthStore } from "@/features/auth/store/authStore";
 import { LNT_LOGO_BASE64 } from "@/assets/logoBase64";
+import { hasPageAccess } from "@/utils/permissions";
 
 const { width: SCREEN_WIDTH } = Dimensions.get("window");
 const DRAWER_WIDTH = Math.min(SCREEN_WIDTH * 0.88, 250);
@@ -96,7 +97,7 @@ const NAV_MAIN_ITEMS: NavItem[] = [
     title: "Trash",
     url: "/trash",
     icon: Trash2,
-    adminOnly: true,
+    requiredPage: "/trash",
   },
   {
     title: "Users",
@@ -104,11 +105,11 @@ const NAV_MAIN_ITEMS: NavItem[] = [
     icon: Users,
     requiredPage: "/users",
   },
-    {
+  {
     title: "Settings",
-    url: "/(tabs)/settings",
+    url: "/settings",
     icon: Settings2,
-    adminOnly: true,
+    requiredPage: "/settings",
   },
 ];
 
@@ -147,34 +148,25 @@ export const SidebarDrawer: React.FC = () => {
       );
     }
 
-    const adminOnlyUrls = ["/trash"];
+    const adminOnlyUrls: string[] = [];
     const allowed = userAllowedPages;
 
     return NAV_MAIN_ITEMS
       .filter((item) => {
         if (adminOnlyUrls.includes(item.url)) return false;
         if (item.url === "/(tabs)/settings" || item.url === "/settings") {
-          return isAdmin || allowed.includes("/settings");
+          return isAdmin || hasPageAccess(allowed, "/settings");
         }
         if (item.url === "/users") {
-          return Boolean(canManageSubusers);
+          return Boolean(canManageSubusers || hasPageAccess(allowed, "/users"));
         }
         if (item.url === "/scanner") return true;
-        if (item.url === "/(tabs)") return allowed.includes("/dashboard");
-        if (item.url === "/(tabs)/projects") return allowed.includes("/projects");
-        if (item.url === "/profiles") return allowed.includes("/profiles");
-        if (item.url === "/challans")
-          return (
-            allowed.includes("/stores") ||
-            allowed.includes("/tools") ||
-            allowed.includes("/challans")
-          );
-        if (item.url === "/scrap")
-          return (
-            allowed.includes("/stores") ||
-            allowed.includes("/tools") ||
-            allowed.includes("/scrap")
-          );
+        if (item.url === "/(tabs)") return hasPageAccess(allowed, "/dashboard");
+        if (item.url === "/(tabs)/projects") return hasPageAccess(allowed, "/projects");
+        if (item.url === "/profiles") return hasPageAccess(allowed, "/profiles");
+        if (item.url === "/trash") return hasPageAccess(allowed, "/trash");
+        if (item.url === "/challans") return hasPageAccess(allowed, "/challans");
+        if (item.url === "/scrap") return hasPageAccess(allowed, "/scrap");
         return true;
       })
       .map((item) => {

@@ -22,17 +22,44 @@ import {
   AlertCircle,
   LayoutDashboard,
   ShieldCheck,
+  FileText,
+  UploadCloud,
+  ChevronRight,
 } from 'lucide-react-native';
+import * as DocumentPicker from 'expo-document-picker';
 import { Modal } from '@/components/ui/Modal';
 import { Input } from '@/components/ui/Input';
 import { Button } from '@/components/ui/Button';
+import {
+  DocumentAttachmentSection,
+  QueuedDocument,
+  buildDocumentFormData,
+} from '@/components/common/DocumentAttachmentSection';
 import { useAppTheme } from '@/context/ThemeContext';
 import { useAuthStore } from '@/features/auth/store/authStore';
 import { projectService } from '@/features/projects/services/projectService';
 import { storeService } from '@/features/stores/services/storeService';
 import { userService } from '../services/userService';
-import { UserRecord } from '../types';
+import { UserDocument, UserRecord } from '../types';
 import { validateEmail } from '@/utils/validation';
+import {
+  SUBUSER_ELIGIBLE_PAGES as ALL_POSSIBLE_PAGES,
+  hasPageAccess,
+  isScannerPage,
+  normalizeAllowedPages,
+} from '@/utils/permissions';
+
+const SUBUSER_DOCUMENT_CATEGORIES = [
+  'Aadhaar Card',
+  'PAN Card',
+  'Voter ID',
+  'Driving License',
+  'Passport',
+  'Employment Contract',
+  'Police Verification',
+  'Trade License',
+  'Other',
+];
 
 interface SubuserFormModalProps {
   visible: boolean;
@@ -40,17 +67,6 @@ interface SubuserFormModalProps {
   subuser: UserRecord | null;
   onSuccess: () => void;
 }
-
-const ALL_POSSIBLE_PAGES = [
-  { title: 'Dashboard', url: '/dashboard', desc: 'Analytics & KPIs' },
-  { title: 'Projects', url: '/projects', desc: 'Project directory' },
-  { title: 'Stores & HUBs', url: '/stores', desc: 'Store inventory' },
-  { title: 'Tools Inventory', url: '/tools', desc: 'Tool tracking' },
-  { title: 'Delivery Challans', url: '/challans', desc: 'Equipment dispatch' },
-  { title: 'Profiles Directory', url: '/profiles', desc: 'Vendors & suppliers' },
-  { title: 'Scrap Register', url: '/scrap', desc: 'Scrap handling' },
-  { title: 'QR Scanner', url: '/scanner', desc: 'Scan tool QR codes' },
-];
 
 export const SubuserFormModal: React.FC<SubuserFormModalProps> = ({
   visible,
@@ -62,14 +78,23 @@ export const SubuserFormModal: React.FC<SubuserFormModalProps> = ({
   const { user: currentUser } = useAuthStore();
   const isEdit = Boolean(subuser);
 
+  const [activeTab, setActiveTab] = useState<'details' | 'documents'>('details');
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [userId, setUserId] = useState('');
   const [phone, setPhone] = useState('');
-    const [allowedPages, setAllowedPages] = useState<string[]>([]);
+  const [allowedPages, setAllowedPages] = useState<string[]>([]);
   const [hasInspectionAccess, setHasInspectionAccess] = useState(false);
   const [selectedProjects, setSelectedProjects] = useState<string[]>([]);
   const [selectedStores, setSelectedStores] = useState<string[]>([]);
+
+  // Documents State
+  const [documents, setDocuments] = useState<UserDocument[]>([]);
+  const [queuedDocuments, setQueuedDocuments] = useState<QueuedDocument[]>([]);
+  const [docCategory, setDocCategory] = useState<string>('Aadhaar Card');
+  const [docTitle, setDocTitle] = useState<string>('');
+  const [selectedFile, setSelectedFile] = useState<DocumentPicker.DocumentPickerAsset | null>(null);
+  const [uploadingDoc, setUploadingDoc] = useState(false);
 
   const [allProjects, setAllProjects] = useState<any[]>([]);
   const [allStores, setAllStores] = useState<any[]>([]);
@@ -103,15 +128,10 @@ export const SubuserFormModal: React.FC<SubuserFormModalProps> = ({
   // Check if a page path is authorized by parent user account
   const isPageAuthorizedByParent = useCallback(
     (pageUrl: string) => {
+      if (isScannerPage(pageUrl)) return true; // ALWAYS AUTHORIZED FOR ALL SUBUSERS
+      if (pageUrl === '/users') return false; // Subusers can never manage users
       if (currentUser?.role === 'Admin') return true;
-      const userPages = currentUser?.allowedPages || [];
-      if (userPages.includes(pageUrl)) return true;
-      if (pageUrl === '/challans' && userPages.includes('/challans/history')) return true;
-      if (pageUrl === '/scrap' && userPages.includes('/tools/scrap')) return true;
-      if (pageUrl === '/scanner' && (userPages.includes('/qr-scanner') || userPages.includes('/scanner'))) return true;
-      if (pageUrl === '/dashboard' && (userPages.includes('/(tabs)') || userPages.includes('/dashboard'))) return true;
-      if (pageUrl === '/projects' && (userPages.includes('/(tabs)/projects') || userPages.includes('/projects'))) return true;
-      return false;
+      return hasPageAccess(currentUser?.allowedPages, pageUrl);
     },
     [currentUser]
   );
@@ -154,19 +174,45 @@ export const SubuserFormModal: React.FC<SubuserFormModalProps> = ({
     return stores;
   }, [allStores, parentAllowedProjects, currentUser]);
 
+  // Compute stores strictly authorized within the subuser's selected projects
+  const availableSubuserStores = useMemo(() => {
+    if (selectedProjects.length === 0) return [];
+    return parentAllowedStores.filter((s) => {
+      const pId = s.projectId || (s.project && typeof s.project === 'object' ? s.project._id : s.project);
+      return selectedProjects.includes(String(pId));
+    });
+  }, [parentAllowedStores, selectedProjects]);
+
+  // Automatically prune any selected stores that do not belong to selected projects
+  useEffect(() => {
+    const availableStoreIds = availableSubuserStores.map((s) => String(s._id));
+    setSelectedStores((prev) =>
+      prev.filter((id) => availableStoreIds.includes(String(id)))
+    );
+  }, [availableSubuserStores]);
+
   // Initialize or reset form state
   useEffect(() => {
     if (!visible) return;
+    setActiveTab('details');
+    setSelectedFile(null);
+    setDocTitle('');
+    setDocCategory('Aadhaar Card');
+    setQueuedDocuments([]);
 
     if (subuser) {
       setName(subuser.name || '');
       setEmail(subuser.email || '');
       setUserId(subuser.user_id || '');
       setPhone(subuser.phonenumber || subuser.phone || '');
+      setDocuments(Array.isArray(subuser.documents) ? subuser.documents : []);
       
-      const rawPages = Array.isArray(subuser.allowedPages) ? subuser.allowedPages : ['/dashboard'];
+      const rawPages = Array.isArray(subuser.allowedPages)
+        ? normalizeAllowedPages(subuser.allowedPages).filter((p) => p !== '/stores' && p !== '/tools')
+        : ['/dashboard'];
       const validPages = rawPages.filter((url) => isPageAuthorizedByParent(url));
-      setAllowedPages(validPages.length > 0 ? validPages : parentAllowedPages.slice(0, 2).map((p) => p.url));
+      const withScanner = Array.from(new Set([...validPages, '/qr-scanner']));
+      setAllowedPages(withScanner);
 
       setHasInspectionAccess(Boolean(subuser.hasInspectionAccess && parentHasInspection));
 
@@ -174,9 +220,12 @@ export const SubuserFormModal: React.FC<SubuserFormModalProps> = ({
         typeof p === 'object' ? p._id : p
       );
       const parentProjIds = parentAllowedProjects.map((p) => p._id);
-      setSelectedProjects(
-        currentUser?.role === 'Admin' ? rawProjIds : rawProjIds.filter((id) => parentProjIds.includes(id))
-      );
+      const clampedLoadProjs =
+        currentUser?.role === 'Admin' ? rawProjIds : rawProjIds.filter((id) => parentProjIds.includes(id));
+      setSelectedProjects(clampedLoadProjs);
+      if (clampedLoadProjs.length > 0 && parentAllowedPages.some((p) => p.url === '/projects') && !withScanner.includes('/projects')) {
+        setAllowedPages([...withScanner, '/projects']);
+      }
 
       const rawStoreIds = (subuser.stores || []).map((s: any) =>
         typeof s === 'object' ? s._id : s
@@ -190,31 +239,117 @@ export const SubuserFormModal: React.FC<SubuserFormModalProps> = ({
       setEmail('');
       setUserId('');
       setPhone('');
-            setAllowedPages(parentAllowedPages.slice(0, 3).map((p) => p.url));
+      setAllowedPages(Array.from(new Set([...parentAllowedPages.slice(0, 3).map((p) => p.url), '/qr-scanner'])));
       setHasInspectionAccess(false);
       setSelectedProjects([]);
       setSelectedStores([]);
+      setDocuments([]);
     }
   }, [subuser, visible, parentAllowedPages, parentHasInspection, parentAllowedProjects, parentAllowedStores, currentUser, isPageAuthorizedByParent]);
 
+  const handleUploadOrQueueDocument = async () => {
+    if (!selectedFile) {
+      Alert.alert('No File Selected', 'Please select a document file first.');
+      return;
+    }
+
+    if (!isEdit || !subuser?._id) {
+      const queued: QueuedDocument = {
+        localId: `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+        file: selectedFile,
+        title: docTitle.trim() || selectedFile.name || docCategory,
+        documentType: docCategory,
+      };
+      setQueuedDocuments((prev) => [...prev, queued]);
+      setSelectedFile(null);
+      setDocTitle('');
+      return;
+    }
+
+    setUploadingDoc(true);
+    try {
+      const formData = buildDocumentFormData(selectedFile, docTitle, docCategory);
+      const res = await userService.uploadDocument(subuser._id, formData);
+      if (res?.success && res?.data) {
+        setDocuments(Array.isArray(res.data.documents) ? res.data.documents : []);
+        setSelectedFile(null);
+        setDocTitle('');
+        Alert.alert('Success', 'Document uploaded successfully.');
+      } else {
+        Alert.alert('Upload Failed', res?.message || 'Could not upload document.');
+      }
+    } catch (err: any) {
+      Alert.alert(
+        'Upload Failed',
+        err?.response?.data?.message || err?.message || 'Error uploading document.'
+      );
+    } finally {
+      setUploadingDoc(false);
+    }
+  };
+
+  const handleDeleteUploadedDoc = (docId?: string) => {
+    if (!docId || !subuser?._id) return;
+    Alert.alert('Delete Document', 'Remove this uploaded document from the subuser account?', [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Delete',
+        style: 'destructive',
+        onPress: async () => {
+          try {
+            const res = await userService.deleteDocument(subuser._id, docId);
+            if (res?.success && res?.data) {
+              setDocuments(Array.isArray(res.data.documents) ? res.data.documents : []);
+            } else {
+              Alert.alert('Delete Failed', res?.message || 'Could not remove document.');
+            }
+          } catch (err: any) {
+            Alert.alert(
+              'Delete Failed',
+              err?.response?.data?.message || err?.message || 'Error deleting document.'
+            );
+          }
+        },
+      },
+    ]);
+  };
+
   const togglePage = (url: string) => {
+    if (isScannerPage(url)) {
+      Alert.alert('Always Granted', 'QR Scanner is permanently granted to all subusers and cannot be disabled.');
+      return;
+    }
+    const isCurrentlySelected = allowedPages.includes(url);
+    if (url === '/projects' && isCurrentlySelected) {
+      setSelectedProjects([]);
+      setSelectedStores([]);
+    }
     setAllowedPages((prev) =>
       prev.includes(url) ? prev.filter((p) => p !== url) : [...prev, url]
     );
   };
 
   const toggleSelectAllPages = () => {
-    if (allowedPages.length === parentAllowedPages.length) {
-      setAllowedPages([]);
+    const nonScannerPages = parentAllowedPages.filter((p) => !isScannerPage(p.url));
+    const allSelected = nonScannerPages.every((p) => hasPageAccess(allowedPages, p.url));
+    if (allSelected) {
+      setAllowedPages(['/qr-scanner']);
+      setSelectedProjects([]);
+      setSelectedStores([]);
     } else {
-      setAllowedPages(parentAllowedPages.map((p) => p.url));
+      setAllowedPages(Array.from(new Set([...parentAllowedPages.map((p) => p.url), '/qr-scanner'])));
     }
   };
 
   const toggleProject = (projId: string) => {
-    setSelectedProjects((prev) =>
-      prev.includes(projId) ? prev.filter((p) => p !== projId) : [...prev, projId]
-    );
+    setSelectedProjects((prev) => {
+      const exists = prev.includes(projId);
+      const next = exists ? prev.filter((p) => p !== projId) : [...prev, projId];
+      if (!exists && next.length > 0 && parentAllowedPages.some((p) => p.url === '/projects')) {
+        setAllowedPages((pages) => (pages.includes('/projects') ? pages : [...pages, '/projects']));
+      }
+      return next;
+    });
   };
 
   const toggleStore = (storeId: string) => {
@@ -226,23 +361,35 @@ export const SubuserFormModal: React.FC<SubuserFormModalProps> = ({
   const handleSubmit = async () => {
     const cleanEmail = email.trim().toLowerCase();
     if (!name.trim()) {
+      setActiveTab('details');
       Alert.alert('Required Field', 'Please enter subuser name.');
       return;
     }
 
     const emailCheck = validateEmail(cleanEmail);
     if (!emailCheck.isValid) {
+      setActiveTab('details');
       Alert.alert('Invalid Email', emailCheck.error || "Email address must contain '@' and '.'.");
       return;
     }
 
     if (!isEdit && !userId.trim()) {
+      setActiveTab('details');
       Alert.alert('Required Field', 'Subuser ID / code is required.');
       return;
     }
 
     // Clamp permissions strictly to parent's authorized boundaries (matches web)
-    const clampedPages = allowedPages.filter((url) => isPageAuthorizedByParent(url));
+    const filteredPages = normalizeAllowedPages(allowedPages).filter(
+      (url) => url !== '/users' && url !== '/stores' && url !== '/tools' && isPageAuthorizedByParent(url)
+    );
+    const hasProj = filteredPages.includes('/projects');
+    const clampedPages = Array.from(new Set([
+      ...filteredPages,
+      ...(hasProj ? ['/stores', '/tools'] : []),
+      '/qr-scanner',
+      '/scanner'
+    ]));
     const parentProjIds = parentAllowedProjects.map((p) => p._id);
     const clampedProjects = currentUser?.role === 'Admin'
       ? selectedProjects
@@ -268,10 +415,46 @@ export const SubuserFormModal: React.FC<SubuserFormModalProps> = ({
 
       if (isEdit && subuser) {
         await userService.updateSubuser(subuser._id, payload);
+        if (selectedFile) {
+          const extraForm = buildDocumentFormData(selectedFile, docTitle, docCategory);
+          await userService.uploadDocument(subuser._id, extraForm).catch(() => {});
+          setSelectedFile(null);
+          setDocTitle('');
+        }
         Alert.alert('Success', 'Subuser account updated.');
       } else {
-        await userService.createSubuser(payload);
-        Alert.alert('Success', 'Subuser team account created.');
+        const createRes = await userService.createSubuser(payload);
+        const createdId = createRes?.data?._id;
+        const pendingUploads: QueuedDocument[] = [...queuedDocuments];
+        if (selectedFile) {
+          pendingUploads.push({
+            localId: 'pending_current',
+            file: selectedFile,
+            title: docTitle.trim() || selectedFile.name || docCategory,
+            documentType: docCategory,
+          });
+        }
+
+        let failedDocs = 0;
+        if (createdId && pendingUploads.length > 0) {
+          for (const item of pendingUploads) {
+            try {
+              const docFormData = buildDocumentFormData(item.file, item.title, item.documentType);
+              await userService.uploadDocument(createdId, docFormData);
+            } catch {
+              failedDocs += 1;
+            }
+          }
+        }
+
+        if (failedDocs > 0) {
+          Alert.alert(
+            'Subuser Created',
+            `Subuser team account created, but ${failedDocs} document(s) failed to upload. You can re-upload them from Edit Subuser.`
+          );
+        } else {
+          Alert.alert('Success', 'Subuser team account created.');
+        }
       }
 
       onSuccess();
@@ -333,6 +516,72 @@ export const SubuserFormModal: React.FC<SubuserFormModalProps> = ({
           </View>
         </View>
 
+        {/* Subuser Details / Documents Tab Bar (Matches Web) */}
+        <View
+          style={{
+            flexDirection: 'row',
+            backgroundColor: isDark ? '#262626' : '#E2E8F0',
+            borderRadius: 12,
+            padding: 4,
+            marginBottom: 14,
+            gap: 4,
+          }}
+        >
+          <TouchableOpacity
+            activeOpacity={0.75}
+            onPress={() => setActiveTab('details')}
+            style={{
+              flex: 1,
+              paddingVertical: 8.5,
+              borderRadius: 9,
+              alignItems: 'center',
+              justifyContent: 'center',
+              backgroundColor: activeTab === 'details' ? '#4F46E5' : 'transparent',
+            }}
+          >
+            <Text
+              style={{
+                fontSize: 12,
+                fontWeight: activeTab === 'details' ? '700' : '600',
+                color: activeTab === 'details' ? '#FFFFFF' : theme.textSecondary,
+              }}
+            >
+              Subuser Details
+            </Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            activeOpacity={0.75}
+            onPress={() => setActiveTab('documents')}
+            style={{
+              flex: 1,
+              flexDirection: 'row',
+              paddingVertical: 8.5,
+              borderRadius: 9,
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: 6,
+              backgroundColor: activeTab === 'documents' ? '#4F46E5' : 'transparent',
+            }}
+          >
+            <FileText
+              size={13.5}
+              color={activeTab === 'documents' ? '#FFFFFF' : theme.textSecondary}
+            />
+            <Text
+              style={{
+                fontSize: 12,
+                fontWeight: activeTab === 'documents' ? '700' : '600',
+                color: activeTab === 'documents' ? '#FFFFFF' : theme.textSecondary,
+              }}
+            >
+              Documents ({documents.length + queuedDocuments.length + (selectedFile ? 1 : 0)})
+            </Text>
+          </TouchableOpacity>
+        </View>
+
+        {activeTab === 'details' ? (
+        <>
         {/* Section 1: Subuser Credentials & Profile */}
         <View
           style={[
@@ -408,7 +657,7 @@ export const SubuserFormModal: React.FC<SubuserFormModalProps> = ({
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
                 <LayoutDashboard size={16} color="#4F46E5" />
                 <Text style={[styles.sectionTitle, { color: theme.text }]}>
-                  Allowed Pages ({allowedPages.length} of {parentAllowedPages.length} Granted)
+                  Allowed Pages ({parentAllowedPages.filter((p) => isScannerPage(p.url) || hasPageAccess(allowedPages, p.url)).length} of {parentAllowedPages.length} Granted)
                 </Text>
               </View>
               <Text style={[styles.sectionSubtitle, { color: theme.textSecondary }]}>
@@ -429,7 +678,7 @@ export const SubuserFormModal: React.FC<SubuserFormModalProps> = ({
                 ]}
               >
                 <Text style={[styles.miniActionText, { color: theme.primary }]}>
-                  {allowedPages.length === parentAllowedPages.length ? 'Revoke All' : 'Grant All'}
+                  {parentAllowedPages.filter((p) => !isScannerPage(p.url)).every((p) => hasPageAccess(allowedPages, p.url)) ? 'Revoke All' : 'Grant All'}
                 </Text>
               </TouchableOpacity>
             )}
@@ -444,11 +693,12 @@ export const SubuserFormModal: React.FC<SubuserFormModalProps> = ({
           ) : (
             <View style={styles.pagesGrid}>
               {parentAllowedPages.map((page) => {
-                const isChecked = allowedPages.includes(page.url);
+                const isScanner = isScannerPage(page.url);
+                const isChecked = isScanner || allowedPages.includes(page.url);
                 return (
                   <TouchableOpacity
                     key={page.url}
-                    activeOpacity={0.7}
+                    activeOpacity={isScanner ? 1 : 0.7}
                     onPress={() => togglePage(page.url)}
                     style={[
                       styles.pageCard,
@@ -460,7 +710,7 @@ export const SubuserFormModal: React.FC<SubuserFormModalProps> = ({
                           : isDark
                           ? '#0F172A'
                           : '#FFFFFF',
-                        borderColor: isChecked ? '#4F46E5' : theme.border,
+                        borderColor: isChecked ? (isScanner ? '#10B981' : '#4F46E5') : theme.border,
                       },
                     ]}
                   >
@@ -468,8 +718,8 @@ export const SubuserFormModal: React.FC<SubuserFormModalProps> = ({
                       style={[
                         styles.checkboxSquare,
                         {
-                          backgroundColor: isChecked ? '#4F46E5' : 'transparent',
-                          borderColor: isChecked ? '#4F46E5' : '#94A3B8',
+                          backgroundColor: isChecked ? (isScanner ? '#10B981' : '#4F46E5') : 'transparent',
+                          borderColor: isChecked ? (isScanner ? '#10B981' : '#4F46E5') : '#94A3B8',
                         },
                       ]}
                     >
@@ -477,20 +727,43 @@ export const SubuserFormModal: React.FC<SubuserFormModalProps> = ({
                     </View>
 
                     <View style={{ flex: 1 }}>
-                      <Text
-                        style={[
-                          styles.pageCardTitle,
-                          {
-                            color: isChecked ? '#4F46E5' : theme.text,
-                            fontWeight: isChecked ? '700' : '600',
-                          },
-                        ]}
-                        numberOfLines={1}
-                      >
-                        {page.title}
-                      </Text>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+                        <Text
+                          style={[
+                            styles.pageCardTitle,
+                            {
+                              color: isChecked ? '#4F46E5' : theme.text,
+                              fontWeight: isChecked ? '700' : '600',
+                            },
+                          ]}
+                          numberOfLines={1}
+                        >
+                          {page.title}
+                        </Text>
+                        {isScanner && (
+                          <View
+                            style={{
+                              backgroundColor: isDark ? 'rgba(16, 185, 129, 0.2)' : '#D1FAE5',
+                              paddingHorizontal: 4,
+                              paddingVertical: 1,
+                              borderRadius: 4,
+                              marginLeft: 4,
+                            }}
+                          >
+                            <Text
+                              style={{
+                                fontSize: 8.5,
+                                fontWeight: '700',
+                                color: isDark ? '#6EE7B7' : '#065F46',
+                              }}
+                            >
+                              Always
+                            </Text>
+                          </View>
+                        )}
+                      </View>
                       <Text style={[styles.pageCardDesc, { color: theme.textSecondary }]} numberOfLines={1}>
-                        {page.desc}
+                        {isScanner ? 'Permanently granted to all subusers' : page.desc}
                       </Text>
                     </View>
                   </TouchableOpacity>
@@ -581,7 +854,7 @@ export const SubuserFormModal: React.FC<SubuserFormModalProps> = ({
           </View>
         </View>
 
-        {/* Section 4: Inventory Scope - Projects & Stores (Matches Web format) */}
+        {/* Section 4: Inventory Scope - Projects & Stores */}
         <View
           style={[
             styles.cardSection,
@@ -649,54 +922,103 @@ export const SubuserFormModal: React.FC<SubuserFormModalProps> = ({
             </View>
           </View>
 
-          {/* Assigned Stores Scope */}
+          {/* Assigned Stores Scope (Only shown when at least one project is selected) */}
+          {selectedProjects.length > 0 && (
           <View style={{ marginTop: 14, paddingTop: 12, borderTopWidth: 1, borderColor: isDark ? '#2E2E33' : '#F1F5F9' }}>
             <Text style={[styles.subScopeTitle, { color: theme.text }]}>
-              Assigned Stores ({selectedStores.length} of {parentAllowedStores.length} Selected)
+              Assigned Stores ({selectedStores.length} of {availableSubuserStores.length} Selected)
             </Text>
             <View style={styles.pillsWrap}>
-              {parentAllowedStores.map((s) => {
-                const isSel = selectedStores.includes(s._id);
-                return (
-                  <TouchableOpacity
-                    key={s._id}
-                    activeOpacity={0.7}
-                    onPress={() => toggleStore(s._id)}
-                    style={[
-                      styles.scopePill,
-                      {
-                        backgroundColor: isSel
-                          ? '#059669'
-                          : isDark
-                          ? '#262626'
-                          : '#F8FAFC',
-                        borderColor: isSel ? '#059669' : theme.border,
-                      },
-                    ]}
-                  >
-                    <Store size={12} color={isSel ? '#FFFFFF' : '#64748B'} />
-                    <Text
+              {availableSubuserStores.length === 0 ? (
+                <Text style={{ fontSize: 11, fontStyle: 'italic', color: theme.textSecondary }}>
+                  No stores available under the selected project(s).
+                </Text>
+              ) : (
+                availableSubuserStores.map((s) => {
+                  const isSel = selectedStores.includes(s._id);
+                  return (
+                    <TouchableOpacity
+                      key={s._id}
+                      activeOpacity={0.7}
+                      onPress={() => toggleStore(s._id)}
                       style={[
-                        styles.scopePillText,
+                        styles.scopePill,
                         {
-                          color: isSel ? '#FFFFFF' : theme.text,
-                          fontWeight: isSel ? '700' : '500',
+                          backgroundColor: isSel
+                            ? '#059669'
+                            : isDark
+                            ? '#262626'
+                            : '#F8FAFC',
+                          borderColor: isSel ? '#059669' : theme.border,
                         },
                       ]}
                     >
-                      {s.name}
-                    </Text>
-                  </TouchableOpacity>
-                );
-              })}
-              {parentAllowedStores.length === 0 && (
-                <Text style={{ fontSize: 11, fontStyle: 'italic', color: theme.textSecondary }}>
-                  No stores available under assigned projects.
-                </Text>
+                      <Store size={12} color={isSel ? '#FFFFFF' : '#64748B'} />
+                      <Text
+                        style={[
+                          styles.scopePillText,
+                          {
+                            color: isSel ? '#FFFFFF' : theme.text,
+                            fontWeight: isSel ? '700' : '500',
+                          },
+                        ]}
+                      >
+                        {s.name}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })
               )}
             </View>
           </View>
+          )}
         </View>
+
+        {/* Quick Jump to Documents Section */}
+        <TouchableOpacity
+          activeOpacity={0.75}
+          onPress={() => setActiveTab('documents')}
+          style={{
+            flexDirection: 'row',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            backgroundColor: isDark ? '#1E1E1E' : '#FFFFFF',
+            borderWidth: 1,
+            borderColor:
+              documents.length + queuedDocuments.length + (selectedFile ? 1 : 0) > 0
+                ? '#4F46E5'
+                : isDark
+                ? '#2E2E33'
+                : '#E2E8F0',
+            borderRadius: 14,
+            padding: 13,
+            marginBottom: 12,
+          }}
+        >
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 }}>
+            <View
+              style={{
+                width: 36,
+                height: 36,
+                borderRadius: 10,
+                backgroundColor: isDark ? 'rgba(79, 70, 229, 0.2)' : '#EEF2FF',
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            >
+              <UploadCloud size={17} color="#4F46E5" />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={{ fontSize: 13, fontWeight: '700', color: theme.text }}>
+                Upload Compliance Documents ({documents.length + queuedDocuments.length + (selectedFile ? 1 : 0)})
+              </Text>
+              <Text style={{ fontSize: 11, color: theme.textSecondary, marginTop: 2 }}>
+                Attach Aadhaar, PAN, Voter ID, Driving License or Trade License
+              </Text>
+            </View>
+          </View>
+          <ChevronRight size={17} color={theme.textSecondary} />
+        </TouchableOpacity>
 
         {/* Section 5: Subuser Login Approval Notice (Matches Web format) */}
         <View
@@ -713,6 +1035,36 @@ export const SubuserFormModal: React.FC<SubuserFormModalProps> = ({
             Subuser login requests will be sent directly to your account for review and approval.
           </Text>
         </View>
+        </>
+        ) : (
+          <DocumentAttachmentSection
+            categories={SUBUSER_DOCUMENT_CATEGORIES}
+            docCategory={docCategory}
+            onChangeCategory={setDocCategory}
+            docTitle={docTitle}
+            onChangeTitle={setDocTitle}
+            selectedFile={selectedFile}
+            onChangeSelectedFile={setSelectedFile}
+            isEdit={isEdit}
+            uploading={uploadingDoc}
+            onUploadOrQueue={handleUploadOrQueueDocument}
+            documents={documents}
+            queuedDocuments={queuedDocuments}
+            onRemoveQueued={(localId) =>
+              setQueuedDocuments((prev) => prev.filter((d) => d.localId !== localId))
+            }
+            onDeleteUploaded={handleDeleteUploadedDoc}
+            getDownloadUrl={(doc) =>
+              doc.fileName
+                ? userService.getDocumentDownloadUrl(doc.fileName)
+                : doc.fileUrl
+            }
+            uploadTitle="Upload New Document (Aadhaar, PAN, Voter ID, License)"
+            titlePlaceholder="e.g. Aadhaar Card copy or Verification Document"
+            emptySubtitle="Upload Aadhaar, PAN, GST certificate, agreements, or trade licenses above."
+            pendingFooterNote="Attached documents will upload automatically when you tap Create Subuser."
+          />
+        )}
 
         {/* Action Buttons */}
         <View style={{ flexDirection: 'row', gap: 10, marginTop: 18 }}>

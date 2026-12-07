@@ -337,38 +337,72 @@ export const ActivityFeed: React.FC<ActivityFeedProps> = ({ activities = [] }) =
                 borderColor: isDark ? "#333333" : "#F1F5F9",
               }}
             >
-              {/* Top Row: Action Badge + Tool ID + Date */}
+              {/* Top Row: Action Badge (left) + Timestamp (right) */}
               <View
                 style={{
                   flexDirection: "row",
                   alignItems: "center",
                   justifyContent: "space-between",
-                  gap: 6,
+                  gap: 8,
                 }}
               >
-                <View style={{ flexDirection: "row", alignItems: "center", gap: 6, flex: 1 }}>
-                  {/* Action Badge */}
+                {/* Action Badge */}
+                <View
+                  style={{
+                    flexDirection: "row",
+                    alignItems: "center",
+                    gap: 4,
+                    backgroundColor: meta.bg,
+                    borderWidth: 1,
+                    borderColor: meta.border,
+                    paddingHorizontal: 7,
+                    paddingVertical: 2.5,
+                    borderRadius: 10,
+                    flexShrink: 1,
+                  }}
+                >
+                  <ActionIcon size={10} color={meta.color} />
+                  <Text
+                    style={{ fontSize: 9.5, fontWeight: "800", color: meta.color }}
+                    numberOfLines={1}
+                  >
+                    {meta.label}
+                  </Text>
+                </View>
+
+                {/* Date */}
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 4, flexShrink: 0 }}>
+                  <Clock size={10} color="#94A3B8" />
+                  <Text style={{ fontSize: 9.5, fontWeight: "600", color: isDark ? "#94A3B8" : "#64748B" }}>
+                    {formatActivityDate(item.date)}
+                  </Text>
+                </View>
+              </View>
+
+              {/* Tool ID Row */}
+              {Boolean(item.toolId) && (
+                <View
+                  style={{
+                    flexDirection: "row",
+                    alignItems: "center",
+                    gap: 5,
+                    marginTop: 6,
+                  }}
+                >
+                  <Text style={{ fontSize: 10, fontWeight: "700", color: isDark ? "#94A3B8" : "#64748B" }}>
+                    Tool ID:
+                  </Text>
                   <View
                     style={{
-                      flexDirection: "row",
-                      alignItems: "center",
-                      gap: 3,
-                      backgroundColor: meta.bg,
+                      backgroundColor: isDark ? "#1E1E1E" : "#FFFFFF",
                       borderWidth: 1,
-                      borderColor: meta.border,
+                      borderColor: isDark ? "#333333" : "#E2E8F0",
+                      borderRadius: 6,
                       paddingHorizontal: 6,
                       paddingVertical: 1.5,
-                      borderRadius: 10,
+                      flexShrink: 1,
                     }}
                   >
-                    <ActionIcon size={10} color={meta.color} />
-                    <Text style={{ fontSize: 9.5, fontWeight: "800", color: meta.color }}>
-                      {meta.label}
-                    </Text>
-                  </View>
-
-                  {/* Tool ID */}
-                  {item.toolId && (
                     <Text
                       style={{
                         fontSize: 10.5,
@@ -380,17 +414,9 @@ export const ActivityFeed: React.FC<ActivityFeedProps> = ({ activities = [] }) =
                     >
                       {item.toolId}
                     </Text>
-                  )}
+                  </View>
                 </View>
-
-                {/* Date */}
-                <View style={{ flexDirection: "row", alignItems: "center", gap: 3, flexShrink: 0 }}>
-                  <Clock size={9} color="#94A3B8" />
-                  <Text style={{ fontSize: 9, fontWeight: "600", color: isDark ? "#94A3B8" : "#64748B" }}>
-                    {formatActivityDate(item.date)}
-                  </Text>
-                </View>
-              </View>
+              )}
 
               {/* Movement Details (From -> To with Ref) */}
               {renderMovementDetails(item.details)}

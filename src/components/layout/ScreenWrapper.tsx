@@ -15,6 +15,8 @@ import { useSidebarStore } from "@/store/sidebarStore";
 import { useAppTheme } from "@/context/ThemeContext";
 import { useAuthStore } from "@/features/auth/store/authStore";
 import { NoAccessState } from "@/components/common/NoAccessState";
+import { NotificationBell } from "@/features/notifications/components/NotificationBell";
+import { hasPageAccess } from "@/utils/permissions";
 
 interface ScreenWrapperProps {
   title: string;
@@ -28,6 +30,7 @@ interface ScreenWrapperProps {
   contentContainerStyle?: ViewStyle;
   refreshControl?: React.ReactElement;
   showThemeToggle?: boolean;
+  showNotificationBell?: boolean;
   showBack?: boolean;
   showBackButton?: boolean;
   onBack?: () => void;
@@ -47,6 +50,7 @@ export const ScreenWrapper: React.FC<ScreenWrapperProps> = ({
   contentContainerStyle,
   refreshControl,
   showThemeToggle = false,
+  showNotificationBell = true,
   showBack = false,
   showBackButton = false,
   onBack,
@@ -70,7 +74,7 @@ export const ScreenWrapper: React.FC<ScreenWrapperProps> = ({
       user.role !== "Admin" &&
       user.role !== "Vendor" &&
       !(requiredPage === "/users" && canManageSubusers) &&
-      (!user.allowedPages || !user.allowedPages.includes(requiredPage)))
+      (!user.allowedPages || !hasPageAccess(user.allowedPages, requiredPage)))
   );
 
   const topInset =
@@ -120,25 +124,6 @@ export const ScreenWrapper: React.FC<ScreenWrapperProps> = ({
                   accessibilityLabel="Go back"
                 >
                   <ArrowLeft size={20} color={theme.text} />
-                </TouchableOpacity>
-              ) : showSidebarButton ? (
-                <TouchableOpacity
-                  activeOpacity={0.7}
-                  delayPressIn={0}
-                  onPress={openSidebar}
-                  hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
-                  style={{
-                    width: 38,
-                    height: 38,
-                    borderRadius: 12,
-                    backgroundColor: isDark ? "#262626" : "#F1F5F9",
-                    alignItems: "center",
-                    justifyContent: "center",
-                    marginRight: 10,
-                  }}
-                  accessibilityLabel="Open navigation drawer"
-                >
-                  <Menu size={20} color={theme.text} />
                 </TouchableOpacity>
               ) : null}
 
@@ -195,6 +180,7 @@ export const ScreenWrapper: React.FC<ScreenWrapperProps> = ({
                   )}
                 </TouchableOpacity>
               )}
+              {showNotificationBell && user && <NotificationBell />}
               {headerRight || rightAction}
             </View>
           </View>
@@ -211,7 +197,7 @@ export const ScreenWrapper: React.FC<ScreenWrapperProps> = ({
             {
               flexGrow: 1,
               padding: 16,
-              paddingBottom: Math.max(insets.bottom, 24) + 100,
+              paddingBottom: Math.max(insets.bottom, 16) + 84,
             },
             contentContainerStyle,
           ]}
@@ -226,7 +212,7 @@ export const ScreenWrapper: React.FC<ScreenWrapperProps> = ({
           style={{
             flex: 1,
             backgroundColor: theme.bg,
-            paddingBottom: insets.bottom,
+            paddingBottom: Math.max(insets.bottom, 12) + 72,
           }}
         >
           {children}

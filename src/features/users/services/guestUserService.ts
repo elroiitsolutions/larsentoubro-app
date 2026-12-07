@@ -51,11 +51,12 @@ export const guestUserService = {
   },
 
   /**
-   * Reject guest user extension request and immediately expire access
+   * Reject guest user extension request (immediate = false keeps access valid until scheduled validity end)
    */
-  rejectGuestUser: async (id: string, reason?: string) => {
+  rejectGuestUser: async (id: string, reason?: string, immediate: boolean = false) => {
     const res = await api.post<{ success: boolean; message: string; data: GuestUserRecord }>(`/api/guest-users/${id}/reject`, {
       reason,
+      immediate,
     });
     return res.data;
   },
@@ -65,6 +66,14 @@ export const guestUserService = {
    */
   deleteGuestUser: async (id: string) => {
     const res = await api.delete<{ success: boolean; message: string }>(`/api/guest-users/${id}`);
+    return res.data;
+  },
+
+  /**
+   * Fetch pending 14th-day notifications / accounts expiring soon
+   */
+  getExpiringNotifications: async (): Promise<{ success: boolean; data: GuestUserRecord[] }> => {
+    const res = await api.get<{ success: boolean; data: GuestUserRecord[] }>('/api/guest-users/notifications');
     return res.data;
   },
 };

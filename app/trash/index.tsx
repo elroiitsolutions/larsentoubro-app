@@ -20,6 +20,9 @@ import {
   ShieldAlert,
   Clock,
   Layers,
+  Archive,
+  Tag,
+  Store as StoreIcon,
 } from 'lucide-react-native';
 import { ScreenWrapper } from '@/components/layout/ScreenWrapper';
 import { useAppTheme } from '@/context/ThemeContext';
@@ -228,6 +231,7 @@ export default function TrashScreen() {
       title="Trash & Archive Register"
       subtitle="Soft-deleted equipment awaiting restoration or disposal"
       showBack
+      onBack={() => router.push("/scrap")}
       requiredPage="/trash"
     >
       {/* Search Bar */}
@@ -236,8 +240,8 @@ export default function TrashScreen() {
           paddingHorizontal: 16,
           paddingVertical: 10,
           borderBottomWidth: 1,
-          borderColor: theme.border,
-          backgroundColor: isDark ? '#181818' : '#FFFFFF',
+          borderColor: isDark ? '#27272A' : '#E2E8F0',
+          backgroundColor: isDark ? '#121212' : '#FFFFFF',
         }}
       >
         <SearchBar
@@ -256,9 +260,9 @@ export default function TrashScreen() {
             justifyContent: 'space-between',
             paddingHorizontal: 16,
             paddingVertical: 10,
-            backgroundColor: isDark ? '#262626' : '#F8FAFC',
+            backgroundColor: isDark ? '#18181B' : '#F8FAFC',
             borderBottomWidth: 1,
-            borderColor: theme.border,
+            borderColor: isDark ? '#27272A' : '#E2E8F0',
           }}
         >
           <TouchableOpacity
@@ -267,12 +271,12 @@ export default function TrashScreen() {
             style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}
           >
             {isAllSelected ? (
-              <CheckSquare size={18} color={theme.primary} />
+              <CheckSquare size={18} color="#2563EB" />
             ) : (
-              <Square size={18} color={theme.textMuted} />
+              <Square size={18} color="#94A3B8" />
             )}
-            <Text style={{ fontSize: 13, fontWeight: '700', color: theme.text }}>
-              {isAllSelected ? 'Deselect All' : 'Select All'} ({tools.length})
+            <Text style={{ fontSize: 12, fontWeight: '700', color: isDark ? '#CBD5E1' : '#475569' }}>
+              {isAllSelected ? 'Deselect All' : `Select All (${tools.length})`}
             </Text>
           </TouchableOpacity>
 
@@ -280,13 +284,15 @@ export default function TrashScreen() {
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
               <View
                 style={{
-                  backgroundColor: theme.primaryLight,
+                  backgroundColor: isDark ? 'rgba(37, 99, 235, 0.2)' : '#EFF6FF',
                   paddingHorizontal: 8,
                   paddingVertical: 3,
-                  borderRadius: 12,
+                  borderRadius: 8,
+                  borderWidth: 1,
+                  borderColor: isDark ? 'rgba(37, 99, 235, 0.35)' : '#BFDBFE',
                 }}
               >
-                <Text style={{ fontSize: 11, fontWeight: '800', color: theme.primary }}>
+                <Text style={{ fontSize: 11, fontWeight: '800', color: isDark ? '#60A5FA' : '#1D4ED8' }}>
                   {selectedIds.size} Selected
                 </Text>
               </View>
@@ -294,7 +300,7 @@ export default function TrashScreen() {
                 onPress={() => setSelectedIds(new Set())}
                 style={{ paddingHorizontal: 6, paddingVertical: 2 }}
               >
-                <Text style={{ fontSize: 11, fontWeight: '600', color: theme.textMuted }}>Clear</Text>
+                <Text style={{ fontSize: 11, fontWeight: '600', color: isDark ? '#94A3B8' : '#64748B' }}>Clear</Text>
               </TouchableOpacity>
             </View>
           )}
@@ -310,9 +316,10 @@ export default function TrashScreen() {
         <FlatList
           data={tools}
           keyExtractor={(item) => item._id}
+          style={{ flex: 1, backgroundColor: isDark ? '#121212' : '#F8FAFC' }}
           contentContainerStyle={{
             padding: 16,
-            paddingBottom: selectedIds.size > 0 ? 110 : 60,
+            paddingBottom: selectedIds.size > 0 ? 160 : 90,
           }}
           showsVerticalScrollIndicator={false}
           refreshControl={
@@ -333,167 +340,243 @@ export default function TrashScreen() {
             return (
               <Card
                 style={{
-                  marginBottom: 12,
-                  overflow: 'hidden',
-                  borderColor: isSelected ? theme.primary : theme.border,
-                  borderWidth: isSelected ? 1.5 : 1,
                   backgroundColor: isSelected
                     ? isDark
-                      ? 'rgba(79, 70, 229, 0.08)'
-                      : '#EEF2FF'
+                      ? 'rgba(30, 58, 138, 0.25)'
+                      : '#EFF6FF'
                     : isDark
-                      ? '#262626'
-                      : '#FFFFFF',
+                    ? '#1E1E1E'
+                    : '#FFFFFF',
+                  borderColor: isSelected
+                    ? isDark
+                      ? '#3B82F6'
+                      : '#2563EB'
+                    : isDark
+                    ? '#2E2E33'
+                    : '#E2E8F0',
+                  borderWidth: isSelected ? 2 : 1,
+                  borderRadius: 18,
+                  padding: 16,
+                  marginBottom: 12,
+                  shadowColor: '#000',
+                  shadowOffset: { width: 0, height: 2 },
+                  shadowOpacity: isDark ? 0 : 0.05,
+                  shadowRadius: 8,
+                  elevation: 2,
                 }}
               >
                 <TouchableOpacity
                   activeOpacity={0.85}
                   onPress={() => toggleSelect(item._id)}
-                  style={{ padding: 14 }}
                 >
-                  <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 12 }}>
-                    {/* Checkbox */}
-                    <TouchableOpacity
-                      activeOpacity={0.7}
-                      onPress={() => toggleSelect(item._id)}
-                      style={{ marginTop: 2 }}
-                    >
-                      {isSelected ? (
-                        <CheckSquare size={20} color={theme.primary} />
-                      ) : (
-                        <Square size={20} color={theme.textMuted} />
-                      )}
-                    </TouchableOpacity>
+                  {/* Top Header Row */}
+                  <View
+                    style={{
+                      flexDirection: 'row',
+                      alignItems: 'flex-start',
+                      justifyContent: 'space-between',
+                      marginBottom: 10,
+                    }}
+                  >
+                    <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1, marginRight: 8 }}>
+                      {/* Checkbox */}
+                      <TouchableOpacity
+                        activeOpacity={0.7}
+                        onPress={() => toggleSelect(item._id)}
+                        style={{ marginRight: 10 }}
+                        hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                      >
+                        {isSelected ? (
+                          <CheckSquare size={22} color="#2563EB" />
+                        ) : (
+                          <Square size={22} color="#94A3B8" />
+                        )}
+                      </TouchableOpacity>
 
-                    {/* Information */}
-                    <View style={{ flex: 1 }}>
+                      {/* Squircle Avatar */}
                       <View
                         style={{
-                          flexDirection: 'row',
-                          alignItems: 'flex-start',
-                          justifyContent: 'space-between',
-                          marginBottom: 4,
+                          width: 44,
+                          height: 44,
+                          borderRadius: 14,
+                          backgroundColor: isDark ? 'rgba(239, 68, 68, 0.16)' : '#FEF2F2',
+                          borderWidth: 1,
+                          borderColor: isDark ? 'rgba(239, 68, 68, 0.3)' : '#FECDD3',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          marginRight: 12,
                         }}
                       >
+                        <Trash2 size={20} color="#E11D48" />
+                      </View>
+
+                      {/* Tool Title & Monospace ID Pill */}
+                      <View style={{ flex: 1, justifyContent: 'center' }}>
                         <Text
                           style={{
-                            fontSize: 15,
+                            fontSize: 15.5,
                             fontWeight: '700',
-                            color: theme.text,
-                            flex: 1,
-                            marginRight: 8,
+                            color: isDark ? '#FFFFFF' : '#0F172A',
+                            letterSpacing: -0.2,
                           }}
                           numberOfLines={1}
                         >
                           {item.name || item.description || 'Archived Tool'}
                         </Text>
-                        <View
-                          style={{
-                            backgroundColor: isDark ? '#3E1010' : '#FEE2E2',
-                            paddingHorizontal: 8,
-                            paddingVertical: 2,
-                            borderRadius: 6,
-                          }}
-                        >
+
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 4 }}>
                           <Text
                             style={{
-                              fontSize: 10,
-                              fontWeight: '800',
-                              color: '#DC2626',
-                              letterSpacing: 0.5,
+                              fontSize: 12,
+                              fontWeight: '600',
+                              color: isDark ? '#94A3B8' : '#64748B',
                             }}
                           >
-                            TRASHED
+                            ID:
                           </Text>
+                          <View
+                            style={{
+                              backgroundColor: isDark ? '#27272A' : '#F1F5F9',
+                              paddingHorizontal: 8,
+                              paddingVertical: 2,
+                              borderRadius: 6,
+                              borderWidth: 1,
+                              borderColor: isDark ? '#3F3F46' : '#E2E8F0',
+                            }}
+                          >
+                            <Text
+                              style={{
+                                fontSize: 11.5,
+                                fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace',
+                                fontWeight: '700',
+                                color: isDark ? '#E2E8F0' : '#1E293B',
+                              }}
+                            >
+                              {displayCode}
+                            </Text>
+                          </View>
                         </View>
                       </View>
+                    </View>
 
+                    {/* Status Badge: TRASHED */}
+                    <View
+                      style={{
+                        backgroundColor: isDark ? 'rgba(239, 68, 68, 0.2)' : '#FEE2E2',
+                        borderWidth: 1,
+                        borderColor: isDark ? 'rgba(239, 68, 68, 0.35)' : '#FECACA',
+                        paddingHorizontal: 8,
+                        paddingVertical: 2.5,
+                        borderRadius: 6,
+                      }}
+                    >
                       <Text
                         style={{
-                          fontSize: 12,
-                          fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace',
-                          color: theme.primary,
-                          fontWeight: '700',
-                          marginBottom: 4,
+                          fontSize: 10,
+                          fontWeight: '800',
+                          letterSpacing: 0.5,
+                          color: isDark ? '#F87171' : '#BE123C',
                         }}
                       >
-                        ID: {displayCode}
+                        TRASHED
                       </Text>
-
-                      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginTop: 4 }}>
-                        <Text style={{ fontSize: 11, color: theme.textSecondary }}>
-                          SN: {item.serialNumber || 'N/A'}
-                        </Text>
-                        {item.category && (
-                          <Text style={{ fontSize: 11, color: theme.textSecondary }}>
-                            • {item.category}
-                          </Text>
-                        )}
-                        {item.currentSite?.name && (
-                          <Text style={{ fontSize: 11, color: theme.textSecondary }}>
-                            • Site: {item.currentSite.name}
-                          </Text>
-                        )}
-                      </View>
                     </View>
                   </View>
 
-                  {/* Individual Action Buttons */}
+                  {/* Contained Specs Inset Box */}
+                  <View
+                    style={{
+                      backgroundColor: isDark ? '#18181B' : '#F8FAFC',
+                      borderRadius: 14,
+                      paddingHorizontal: 14,
+                      paddingVertical: 10,
+                      marginVertical: 4,
+                      borderWidth: 1,
+                      borderColor: isDark ? '#27272A' : '#E2E8F0',
+                      gap: 6,
+                    }}
+                  >
+                    <View
+                      style={{
+                        flexDirection: 'row',
+                        flexWrap: 'wrap',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: 8,
+                      }}
+                    >
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                        <Layers size={13} color={isDark ? '#94A3B8' : '#64748B'} />
+                        <Text style={{ fontSize: 12, color: isDark ? '#94A3B8' : '#64748B', fontWeight: '500' }}>
+                          SN:{' '}
+                          <Text style={{ fontWeight: '700', color: isDark ? '#F1F5F9' : '#0F172A' }}>
+                            {item.serialNumber || 'N/A'}
+                          </Text>
+                        </Text>
+                      </View>
+
+                      {item.category && (
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                          <Tag size={13} color={isDark ? '#94A3B8' : '#64748B'} />
+                          <Text style={{ fontSize: 12, color: isDark ? '#94A3B8' : '#64748B', fontWeight: '500' }}>
+                            Category:{' '}
+                            <Text style={{ fontWeight: '700', color: isDark ? '#F1F5F9' : '#0F172A' }}>
+                              {item.category}
+                            </Text>
+                          </Text>
+                        </View>
+                      )}
+                    </View>
+
+                    {item.currentSite?.name && (
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 2 }}>
+                        <StoreIcon size={13} color={isDark ? '#94A3B8' : '#64748B'} />
+                        <Text style={{ fontSize: 12, color: isDark ? '#94A3B8' : '#64748B', fontWeight: '500' }}>
+                          Site / Store:{' '}
+                          <Text style={{ fontWeight: '700', color: isDark ? '#F1F5F9' : '#0F172A' }}>
+                            {item.currentSite.name}
+                          </Text>
+                        </Text>
+                      </View>
+                    )}
+                  </View>
+
+                  {/* Bottom Action Row */}
                   <View
                     style={{
                       flexDirection: 'row',
                       alignItems: 'center',
-                      justifyContent: 'flex-end',
-                      gap: 8,
+                      justifyContent: 'space-between',
                       paddingTop: 10,
-                      marginTop: 10,
                       borderTopWidth: 1,
-                      borderColor: theme.border,
+                      borderTopColor: isDark ? '#27272A' : '#F1F5F9',
+                      marginTop: 8,
                     }}
                   >
-                    <TouchableOpacity
-                      activeOpacity={0.7}
-                      disabled={actionLoading}
-                      onPress={() => handleRestore(item._id, item.name)}
-                      style={{
-                        flexDirection: 'row',
-                        alignItems: 'center',
-                        gap: 5,
-                        backgroundColor: isDark ? '#262626' : '#F1F5F9',
-                        borderWidth: 1,
-                        borderColor: theme.border,
-                        paddingHorizontal: 12,
-                        paddingVertical: 6,
-                        borderRadius: 8,
-                      }}
-                    >
-                      <RotateCcw size={13} color={theme.primary} />
-                      <Text style={{ fontSize: 11, fontWeight: '700', color: theme.primary }}>
-                        Restore
-                      </Text>
-                    </TouchableOpacity>
-
-                    {isAdmin && (
-                      <TouchableOpacity
-                        activeOpacity={0.7}
-                        disabled={actionLoading}
-                        onPress={() => handlePermanentDelete(item._id, item.name)}
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                      <AlertTriangle size={13} color="#E11D48" />
+                      <Text
                         style={{
-                          flexDirection: 'row',
-                          alignItems: 'center',
-                          gap: 5,
-                          backgroundColor: isDark ? '#3E1010' : '#FEE2E2',
-                          paddingHorizontal: 12,
-                          paddingVertical: 6,
-                          borderRadius: 8,
+                          fontSize: 12,
+                          color: isDark ? '#94A3B8' : '#64748B',
+                          fontWeight: '500',
                         }}
                       >
-                        <Trash2 size={13} color="#DC2626" />
-                        <Text style={{ fontSize: 11, fontWeight: '700', color: '#DC2626' }}>
-                          Delete Forever
-                        </Text>
-                      </TouchableOpacity>
-                    )}
+                        Archived Equipment
+                      </Text>
+                    </View>
+
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                      <Text
+                        style={{
+                          fontSize: 12,
+                          fontWeight: '600',
+                          color: isSelected ? theme.primary : isDark ? '#94A3B8' : '#64748B',
+                        }}
+                      >
+                        {isSelected ? '✓ Selected' : 'Tap to Select'}
+                      </Text>
+                    </View>
                   </View>
                 </TouchableOpacity>
               </Card>
@@ -513,19 +596,21 @@ export default function TrashScreen() {
         <View
           style={{
             position: 'absolute',
-            bottom: 0,
-            left: 0,
-            right: 0,
-            backgroundColor: isDark ? '#1E1E1E' : '#FFFFFF',
-            borderTopWidth: 1,
-            borderColor: theme.border,
+            bottom: Platform.OS === 'ios' ? 92 : 82,
+            left: 16,
+            right: 16,
+            zIndex: 1000,
+            backgroundColor: isDark ? '#1E1E1E' : '#0F172A',
+            borderRadius: 16,
+            borderWidth: 1,
+            borderColor: isDark ? '#2E2E33' : '#1E293B',
             paddingHorizontal: 16,
             paddingVertical: 12,
             shadowColor: '#000000',
-            shadowOffset: { width: 0, height: -3 },
-            shadowOpacity: 0.15,
-            shadowRadius: 8,
-            elevation: 10,
+            shadowOffset: { width: 0, height: 4 },
+            shadowOpacity: 0.3,
+            shadowRadius: 10,
+            elevation: 16,
             flexDirection: 'row',
             alignItems: 'center',
             gap: 12,

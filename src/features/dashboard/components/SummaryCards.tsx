@@ -8,7 +8,6 @@ import {
   Hammer,
   HelpCircle,
   Archive,
-  Activity,
 } from "lucide-react-native";
 import { SummaryCardsData } from "../types";
 import { useAppTheme } from "@/context/ThemeContext";
@@ -29,10 +28,6 @@ export const SummaryCards: React.FC<SummaryCardsProps> = ({ data }) => {
   const scrap = data.scrap || 0;
 
   const availPct = Math.min(100, Math.max(0, (available / total) * 100));
-  const movPct = Math.min(100, Math.max(0, (moving / total) * 100));
-  const repPct = Math.min(100, Math.max(0, (repair / total) * 100));
-  const misPct = Math.min(100, Math.max(0, (missing / total) * 100));
-  const scrPct = Math.min(100, Math.max(0, (scrap / total) * 100));
 
   const cards = [
     {
@@ -303,145 +298,6 @@ export const SummaryCards: React.FC<SummaryCardsProps> = ({ data }) => {
             </View>
           );
         })}
-      </View>
-
-      {/* Fleet Allocation & Operational Health Distribution Strip (Matching Web) */}
-      <View
-        style={{
-          marginTop: 6,
-          backgroundColor: isDark ? "#1E1E1E" : "#FFFFFF",
-          borderRadius: 14,
-          padding: 10,
-          borderWidth: 1,
-          borderColor: isDark ? "#2E2E33" : "#E2E8F0",
-        }}
-      >
-        {/* Title & Total Units */}
-        <View
-          style={{
-            flexDirection: "row",
-            alignItems: "center",
-            justifyContent: "space-between",
-            marginBottom: 6,
-          }}
-        >
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 5, flex: 1, marginRight: 6 }}>
-            <View
-              style={{
-                width: 18,
-                height: 18,
-                borderRadius: 5,
-                backgroundColor: isDark ? "rgba(37, 99, 235, 0.2)" : "#EFF6FF",
-                alignItems: "center",
-                justifyContent: "center",
-              }}
-            >
-              <Activity size={11} color="#2563EB" />
-            </View>
-            <Text
-              style={{
-                fontSize: 9.5,
-                fontWeight: "800",
-                color: isDark ? "#E2E8F0" : "#1E293B",
-                textTransform: "uppercase",
-                letterSpacing: 0.3,
-                flexShrink: 1,
-              }}
-              numberOfLines={1}
-            >
-              Fleet Allocation & Health
-            </Text>
-          </View>
-          <Text
-            style={{
-              fontSize: 9.5,
-              fontWeight: "700",
-              color: isDark ? "#94A3B8" : "#64748B",
-            }}
-          >
-            ({(data.totalTools || 0).toLocaleString()} units)
-          </Text>
-        </View>
-
-        {/* Legend row */}
-        <View
-          style={{
-            flexDirection: "row",
-            alignItems: "center",
-            flexWrap: "wrap",
-            gap: 8,
-            marginBottom: 8,
-          }}
-        >
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 3.5 }}>
-            <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: "#10B981" }} />
-            <Text style={{ fontSize: 9, fontWeight: "600", color: isDark ? "#CBD5E1" : "#475569" }}>
-              <Text style={{ fontWeight: "800", color: isDark ? "#FFFFFF" : "#0F172A" }}>{available.toLocaleString()}</Text> Available ({availPct.toFixed(1)}%)
-            </Text>
-          </View>
-
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 3.5 }}>
-            <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: "#06B6D4" }} />
-            <Text style={{ fontSize: 9, fontWeight: "600", color: isDark ? "#CBD5E1" : "#475569" }}>
-              <Text style={{ fontWeight: "800", color: isDark ? "#FFFFFF" : "#0F172A" }}>{moving}</Text> Moving
-            </Text>
-          </View>
-
-          {missing > 0 && (
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 3.5 }}>
-              <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: "#F43F5E" }} />
-              <Text style={{ fontSize: 9, fontWeight: "600", color: isDark ? "#CBD5E1" : "#475569" }}>
-                <Text style={{ fontWeight: "800", color: isDark ? "#FFFFFF" : "#0F172A" }}>{missing}</Text> Missing
-              </Text>
-            </View>
-          )}
-
-          {scrap > 0 && (
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 3.5 }}>
-              <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: "#8B5CF6" }} />
-              <Text style={{ fontSize: 9, fontWeight: "600", color: isDark ? "#CBD5E1" : "#475569" }}>
-                <Text style={{ fontWeight: "800", color: isDark ? "#FFFFFF" : "#0F172A" }}>{scrap}</Text> Scrap
-              </Text>
-            </View>
-          )}
-
-          {repair > 0 && (
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 3.5 }}>
-              <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: "#F59E0B" }} />
-              <Text style={{ fontSize: 9, fontWeight: "600", color: isDark ? "#CBD5E1" : "#475569" }}>
-                <Text style={{ fontWeight: "800", color: isDark ? "#FFFFFF" : "#0F172A" }}>{repair}</Text> Repair
-              </Text>
-            </View>
-          )}
-        </View>
-
-        {/* Multi-Segment Rounded Progress Bar */}
-        <View
-          style={{
-            height: 7,
-            borderRadius: 4,
-            backgroundColor: isDark ? "#262626" : "#F1F5F9",
-            flexDirection: "row",
-            overflow: "hidden",
-            gap: 1.5,
-          }}
-        >
-          {availPct > 0 && (
-            <View style={{ flex: Math.max(1, availPct), backgroundColor: "#10B981", borderRadius: 2 }} />
-          )}
-          {movPct > 0 && (
-            <View style={{ flex: Math.max(1, movPct), backgroundColor: "#06B6D4", borderRadius: 2 }} />
-          )}
-          {repPct > 0 && (
-            <View style={{ flex: Math.max(1, repPct), backgroundColor: "#F59E0B", borderRadius: 2 }} />
-          )}
-          {misPct > 0 && (
-            <View style={{ flex: Math.max(1, misPct), backgroundColor: "#F43F5E", borderRadius: 2 }} />
-          )}
-          {scrPct > 0 && (
-            <View style={{ flex: Math.max(1, scrPct), backgroundColor: "#8B5CF6", borderRadius: 2 }} />
-          )}
-        </View>
       </View>
     </View>
   );

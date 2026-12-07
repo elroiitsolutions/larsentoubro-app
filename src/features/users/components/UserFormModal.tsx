@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
   View,
   Text,
@@ -6,6 +6,7 @@ import {
   ScrollView,
   Alert,
   ActivityIndicator,
+  StyleSheet,
   Switch,
 } from 'react-native';
 import {
@@ -21,6 +22,8 @@ import {
   LayoutDashboard,
   ClipboardCheck,
   UserCheck,
+  User as UserIcon,
+  X,
 } from 'lucide-react-native';
 import { Modal } from '@/components/ui/Modal';
 import { Input } from '@/components/ui/Input';
@@ -33,17 +36,13 @@ import { DynamicFieldsSection } from '@/components/common/DynamicFieldsSection';
 import { formService, FormFieldDefinition } from '@/services/formService';
 import { projectService } from '@/features/projects/services/projectService';
 import { storeService } from '@/features/stores/services/storeService';
-
-const ALL_PAGES = [
-  { title: 'Dashboard', url: '/dashboard' },
-  { title: 'Projects', url: '/projects' },
-  { title: 'Stores & HUBs', url: '/stores' },
-  { title: 'Tools Inventory', url: '/tools' },
-  { title: 'Delivery Challans', url: '/challans' },
-  { title: 'Profiles Directory', url: '/profiles' },
-  { title: 'Scrap Register', url: '/scrap' },
-  { title: 'QR Scanner', url: '/scanner' },
-];
+import {
+  ADMIN_ALL_ALLOWED_PAGES,
+  ALL_PAGE_PERMISSIONS as ALL_PAGES,
+  hasPageAccess,
+  isScannerPage,
+  normalizeAllowedPages,
+} from '@/utils/permissions';
 
 interface UserFormModalProps {
   visible: boolean;
@@ -65,7 +64,7 @@ export const UserFormModal: React.FC<UserFormModalProps> = ({
   user,
   onSuccess,
 }) => {
-  const { isDark } = useAppTheme();
+  const { theme, isDark } = useAppTheme();
   const isEdit = Boolean(user);
 
   const [name, setName] = useState('');
@@ -147,14 +146,18 @@ export const UserFormModal: React.FC<UserFormModalProps> = ({
       setRole(user.role === 'Admin' ? 'Admin' : 'User');
       setRoleDropdownOpen(false);
 
-      setAllowedPages(
-        Array.isArray(user.allowedPages) && user.allowedPages.length > 0
-          ? user.allowedPages
-          : ['/dashboard', '/projects', '/stores', '/tools']
-      );
+      const rawPages = Array.isArray(user.allowedPages) && user.allowedPages.length > 0
+        ? normalizeAllowedPages(user.allowedPages).filter((p) => p !== '/stores' && p !== '/tools')
+        : ['/dashboard', '/projects'];
+      const initialPages = Array.from(new Set([...rawPages, '/qr-scanner']));
+      setAllowedPages(initialPages);
       setHasInspectionAccess(Boolean(user.hasInspectionAccess));
       setCanCreateUser(Boolean(user.canCreateUser));
-      setSelectedProjects((user.projects || []).map((p: any) => typeof p === 'object' ? p._id : p));
+      const loadedProjs = (user.projects || []).map((p: any) => typeof p === 'object' ? p._id : p);
+      setSelectedProjects(loadedProjs);
+      if (loadedProjs.length > 0 && !initialPages.includes('/projects')) {
+        setAllowedPages([...initialPages, '/projects']);
+      }
       setSelectedStores((user.stores || []).map((s: any) => typeof s === 'object' ? s._id : s));
 
       const raw = user as any;
@@ -171,7 +174,7 @@ export const UserFormModal: React.FC<UserFormModalProps> = ({
       setStatus('Active');
       setRole('User');
       setRoleDropdownOpen(false);
-      setAllowedPages(['/dashboard', '/projects', '/stores', '/tools']);
+      setAllowedPages(['/qr-scanner', '/dashboard', '/projects']);
       setHasInspectionAccess(false);
       setCanCreateUser(false);
       setSelectedProjects([]);
@@ -181,15 +184,41 @@ export const UserFormModal: React.FC<UserFormModalProps> = ({
   }, [user, visible]);
 
   const togglePage = (url: string) => {
+    if (isScannerPage(url)) {
+      Alert.alert('Always Granted', 'QR Scanner is permanently granted to all users and cannot be disabled.');
+      return;
+    }
+    const isCurrentlySelected = allowedPages.includes(url);
+    if (url === '/projects' && isCurrentlySelected) {
+      setSelectedProjects([]);
+      setSelectedStores([]);
+    }
     setAllowedPages((prev) =>
       prev.includes(url) ? prev.filter((p) => p !== url) : [...prev, url]
     );
   };
 
+  const toggleSelectAllPages = () => {
+    const nonScannerPages = ALL_PAGES.filter((p) => !isScannerPage(p.url));
+    const allGranted = nonScannerPages.every((p) => hasPageAccess(allowedPages, p.url));
+    if (allGranted) {
+      setAllowedPages(['/qr-scanner']);
+      setSelectedProjects([]);
+      setSelectedStores([]);
+    } else {
+      setAllowedPages(Array.from(new Set([...ALL_PAGES.map((p) => p.url), '/qr-scanner'])));
+    }
+  };
+
   const toggleProject = (id: string) => {
-    setSelectedProjects((prev) =>
-      prev.includes(id) ? prev.filter((p) => p !== id) : [...prev, id]
-    );
+    setSelectedProjects((prev) => {
+      const exists = prev.includes(id);
+      const next = exists ? prev.filter((p) => p !== id) : [...prev, id];
+      if (!exists && next.length > 0) {
+        setAllowedPages((pages) => (pages.includes('/projects') ? pages : [...pages, '/projects']));
+      }
+      return next;
+    });
   };
 
   const toggleStore = (id: string) => {
@@ -197,6 +226,23 @@ export const UserFormModal: React.FC<UserFormModalProps> = ({
       prev.includes(id) ? prev.filter((s) => s !== id) : [...prev, id]
     );
   };
+
+  // Filter stores belonging strictly to currently selected projects (matches Web UserAccessPage)
+  const availableStoresForProjects = useMemo(() => {
+    if (selectedProjects.length === 0) return [];
+    return allStores.filter((s) => {
+      const pId = s.projectId || (s.project && typeof s.project === 'object' ? s.project._id : s.project);
+      return selectedProjects.includes(String(pId));
+    });
+  }, [allStores, selectedProjects]);
+
+  // Automatically prune any selected stores that do not belong to selected projects
+  useEffect(() => {
+    const availableStoreIds = availableStoresForProjects.map((s) => String(s._id));
+    setSelectedStores((prev) =>
+      prev.filter((id) => availableStoreIds.includes(String(id)))
+    );
+  }, [availableStoresForProjects]);
 
   // Determine whether fields exist and whether they are required in Forms Management schema
   const hasNameField = allFormFields
@@ -319,22 +365,26 @@ export const UserFormModal: React.FC<UserFormModalProps> = ({
         status: hasStatusField ? status : 'Active',
       };
 
-      if (role === 'Admin') {
-        payload.allowedPages = [
+      const baseAllowed = normalizeAllowedPages(allowedPages).filter(
+        (p) => p !== '/stores' && p !== '/tools'
+      );
+      const hasProj = baseAllowed.includes('/projects');
+      const finalAllowed = Array.from(
+        new Set([
+          ...baseAllowed,
+          ...(hasProj ? ['/stores', '/tools'] : []),
           '/qr-scanner',
-          '/dashboard',
-          '/projects',
-          '/stores',
-          '/tools',
-          '/users',
-          '/settings',
-        ];
+          '/scanner',
+        ])
+      );
+      if (role === 'Admin') {
+        payload.allowedPages = [...ADMIN_ALL_ALLOWED_PAGES];
         payload.projects = [];
         payload.stores = [];
         payload.hasInspectionAccess = true;
         payload.canCreateUser = true;
       } else {
-        payload.allowedPages = allowedPages;
+        payload.allowedPages = finalAllowed;
         payload.projects = selectedProjects;
         payload.stores = selectedStores;
         payload.hasInspectionAccess = hasInspectionAccess;
@@ -391,727 +441,992 @@ export const UserFormModal: React.FC<UserFormModalProps> = ({
     );
   };
 
-  return (
-    <Modal
-      visible={visible}
-      onClose={onClose}
-      title={isEdit ? (user?.name ? `Edit User / Admin: ${user.name}` : 'Edit User / Admin') : 'Create User / Admin'}
-    >
-      <ScrollView className="max-h-[75vh]" showsVerticalScrollIndicator={false}>
-        {/* Full Name */}
-        {hasNameField && (
-          <Input
-            label={`Full Name ${isNameRequired ? '*' : ''}`}
-            placeholder="e.g. Rajesh Kumar"
-            value={name}
-            onChangeText={setName}
-          />
-        )}
+  const grantedPagesCount = ALL_PAGES.filter(
+    (p) => isScannerPage(p.url) || hasPageAccess(allowedPages, p.url)
+  ).length;
 
-        {/* User ID & Phone Number */}
-        <View className="flex-row gap-3">
-          {hasUserIdField && (
-            <View className="flex-1">
-              <Input
-                label={`User ID ${isUserIdRequired ? '*' : ''}`}
-                placeholder="e.g. EMP-1049"
-                value={userId}
-                onChangeText={setUserId}
-                autoCapitalize="characters"
-                editable={!isEdit}
-              />
-            </View>
-          )}
-          {hasPhoneField && (
-            <View className="flex-1">
-              <Input
-                label={`Phone Number ${isPhoneRequired ? '*' : ''}`}
-                placeholder="e.g. 9876543210"
-                value={phonenumber}
-                onChangeText={(text) => setPhonenumber(text.replace(/\D/g, '').slice(0, 10))}
-                maxLength={10}
-                keyboardType="phone-pad"
-              />
-            </View>
-          )}
+  return (
+    <Modal visible={visible} onClose={onClose}>
+      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 24 }}>
+        {/* Header (Matches Subuser UI format) */}
+        <View style={styles.header}>
+          <View
+            style={[
+              styles.iconBox,
+              { backgroundColor: isDark ? 'rgba(79, 70, 229, 0.2)' : '#EEF2FF' },
+            ]}
+          >
+            <Shield size={22} color="#4F46E5" />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={[styles.title, { color: theme.text }]}>
+              {isEdit ? (user?.name ? `Edit User: ${user.name}` : 'Edit User / Admin') : 'Create User / Admin'}
+            </Text>
+            <Text style={[styles.subtitle, { color: theme.textSecondary }]}>
+              Configure user profile, role-based access control, pages, and store inventory scope.
+            </Text>
+          </View>
+          <TouchableOpacity
+            onPress={onClose}
+            hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+            style={[styles.closeBtn, { backgroundColor: isDark ? '#2E2E33' : '#F1F5F9' }]}
+          >
+            <X size={16} color="#64748B" />
+          </TouchableOpacity>
         </View>
 
-        {/* Email Address */}
-        {hasEmailField && (
-          <Input
-            label={`Email Address ${isEmailRequired ? '*' : ''}`}
-            placeholder="name@larsentoubro.com"
-            value={email}
-            onChangeText={setEmail}
-            keyboardType="email-address"
-            autoCapitalize="none"
-          />
-        )}
-
-        {/* Account Status Selector (only displayed if configured in Forms Management) */}
-        {hasStatusField && (
-          <View style={{ marginBottom: 16 }}>
-            <Text
-              style={{
-                fontSize: 11.5,
-                fontWeight: '700',
-                textTransform: 'uppercase',
-                color: isDark ? '#CBD5E1' : '#334155',
-                letterSpacing: 0.5,
-                marginBottom: 6,
-              }}
-            >
-              Account Status {isStatusRequired ? '*' : ''}
+        {/* Section 1: User Profile & Credentials */}
+        <View
+          style={[
+            styles.cardSection,
+            {
+              backgroundColor: isDark ? '#1E1E1E' : '#FFFFFF',
+              borderColor: isDark ? '#2E2E33' : '#E2E8F0',
+            },
+          ]}
+        >
+          <View style={styles.sectionHeaderRow}>
+            <UserIcon size={16} color="#4F46E5" />
+            <Text style={[styles.sectionTitle, { color: theme.text }]}>
+              User Profile & Credentials
             </Text>
-
-            <View style={{ flexDirection: 'row', gap: 10 }}>
-              {/* Active option */}
-              <TouchableOpacity
-                activeOpacity={0.8}
-                onPress={() => setStatus('Active')}
-                style={{
-                  flex: 1,
-                  flexDirection: 'row',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: 8,
-                  paddingVertical: 11,
-                  paddingHorizontal: 12,
-                  borderRadius: 12,
-                  borderWidth: 1.5,
-                  borderColor:
-                    status === 'Active'
-                      ? '#10B981'
-                      : isDark
-                      ? '#2E2E33'
-                      : '#E2E8F0',
-                  backgroundColor:
-                    status === 'Active'
-                      ? isDark
-                        ? 'rgba(16, 185, 129, 0.15)'
-                        : '#ECFDF5'
-                      : isDark
-                      ? '#1E1E1E'
-                      : '#FFFFFF',
-                }}
-              >
-                <CheckCircle2
-                  size={16}
-                  color={status === 'Active' ? '#10B981' : '#94A3B8'}
-                />
-                <Text
-                  style={{
-                    fontSize: 13,
-                    fontWeight: status === 'Active' ? '700' : '500',
-                    color:
-                      status === 'Active'
-                        ? isDark
-                          ? '#A7F3D0'
-                          : '#065F46'
-                        : isDark
-                        ? '#94A3B8'
-                        : '#64748B',
-                  }}
-                >
-                  Active
-                </Text>
-              </TouchableOpacity>
-
-              {/* Inactive option */}
-              <TouchableOpacity
-                activeOpacity={0.8}
-                onPress={() => setStatus('Inactive')}
-                style={{
-                  flex: 1,
-                  flexDirection: 'row',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: 8,
-                  paddingVertical: 11,
-                  paddingHorizontal: 12,
-                  borderRadius: 12,
-                  borderWidth: 1.5,
-                  borderColor:
-                    status === 'Inactive'
-                      ? '#F43F5E'
-                      : isDark
-                      ? '#2E2E33'
-                      : '#E2E8F0',
-                  backgroundColor:
-                    status === 'Inactive'
-                      ? isDark
-                        ? 'rgba(244, 63, 94, 0.15)'
-                        : '#FFF1F2'
-                      : isDark
-                      ? '#1E1E1E'
-                      : '#FFFFFF',
-                }}
-              >
-                <XCircle
-                  size={16}
-                  color={status === 'Inactive' ? '#F43F5E' : '#94A3B8'}
-                />
-                <Text
-                  style={{
-                    fontSize: 13,
-                    fontWeight: status === 'Inactive' ? '700' : '500',
-                    color:
-                      status === 'Inactive'
-                        ? isDark
-                          ? '#FDA4AF'
-                          : '#9F1239'
-                        : isDark
-                        ? '#94A3B8'
-                        : '#64748B',
-                  }}
-                >
-                  Inactive
-                </Text>
-              </TouchableOpacity>
-            </View>
           </View>
-        )}
 
-        {/* System Role Dropdown */}
-        {hasRoleField && (
-          <View style={{ marginBottom: 16 }}>
-            <Text
-              style={{
-                fontSize: 11.5,
-                fontWeight: '700',
-                textTransform: 'uppercase',
-                color: isDark ? '#CBD5E1' : '#334155',
-                letterSpacing: 0.5,
-                marginBottom: 6,
-              }}
-            >
-              System Role (RBAC) {isRoleRequired ? '*' : ''}
-            </Text>
+          <View style={{ gap: 10 }}>
+            {/* Full Name */}
+            {hasNameField && (
+              <Input
+                label={`Full Name ${isNameRequired ? '*' : ''}`}
+                placeholder="e.g. Rajesh Kumar"
+                value={name}
+                onChangeText={setName}
+              />
+            )}
 
-            {/* Dropdown Trigger */}
-            <TouchableOpacity
-              activeOpacity={0.8}
-              onPress={() => setRoleDropdownOpen((prev) => !prev)}
-              style={{
-                flexDirection: 'row',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                paddingHorizontal: 12,
-                paddingVertical: 11,
-                borderRadius: 12,
-                borderWidth: 1.5,
-                borderColor: roleDropdownOpen
-                  ? '#4F46E5'
-                  : isDark
-                  ? '#2E2E33'
-                  : '#E2E8F0',
-                backgroundColor: isDark ? '#1E1E1E' : '#FFFFFF',
-              }}
-            >
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-                <View
+            {/* User ID & Phone Number */}
+            <View style={{ flexDirection: 'row', gap: 10 }}>
+              {hasUserIdField && (
+                <View style={{ flex: 1 }}>
+                  <Input
+                    label={`User ID ${isUserIdRequired ? '*' : ''}`}
+                    placeholder="e.g. USER-1049"
+                    value={userId}
+                    onChangeText={setUserId}
+                    autoCapitalize="characters"
+                    editable={!isEdit}
+                  />
+                </View>
+              )}
+              {hasPhoneField && (
+                <View style={{ flex: 1 }}>
+                  <Input
+                    label={`Phone Number ${isPhoneRequired ? '*' : ''}`}
+                    placeholder="e.g. 9876543210"
+                    value={phonenumber}
+                    onChangeText={(text) => setPhonenumber(text.replace(/\D/g, '').slice(0, 10))}
+                    maxLength={10}
+                    keyboardType="phone-pad"
+                  />
+                </View>
+              )}
+            </View>
+
+            {/* Email Address */}
+            {hasEmailField && (
+              <Input
+                label={`Email Address (Login Username) ${isEmailRequired ? '*' : ''}`}
+                placeholder="name@larsentoubro.com"
+                value={email}
+                onChangeText={setEmail}
+                keyboardType="email-address"
+                autoCapitalize="none"
+              />
+            )}
+
+            {/* Account Status */}
+            {hasStatusField && (
+              <View style={{ marginTop: 2 }}>
+                <Text
                   style={{
-                    width: 32,
-                    height: 32,
-                    borderRadius: 8,
-                    backgroundColor: isDark
-                      ? 'rgba(79, 70, 229, 0.2)'
-                      : '#EEF2FF',
-                    alignItems: 'center',
-                    justifyContent: 'center',
+                    fontSize: 11.5,
+                    fontWeight: '700',
+                    textTransform: 'uppercase',
+                    color: isDark ? '#CBD5E1' : '#334155',
+                    letterSpacing: 0.5,
+                    marginBottom: 6,
                   }}
                 >
-                  <Shield size={16} color="#4F46E5" />
-                </View>
-                <View>
-                  <Text
-                    style={{
-                      fontSize: 13,
-                      fontWeight: '700',
-                      color: isDark ? '#FFFFFF' : '#0F172A',
-                    }}
-                  >
-                    {role}
-                  </Text>
-                  <Text style={{ fontSize: 11, color: '#64748B' }}>
-                    {ROLE_DESCRIPTIONS[role]}
-                  </Text>
-                </View>
-              </View>
+                  Account Status {isStatusRequired ? '*' : ''}
+                </Text>
 
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                <View
-                  style={{
-                    paddingHorizontal: 8,
-                    paddingVertical: 3,
-                    borderRadius: 6,
-                    backgroundColor: isDark ? '#2E2E33' : '#F1F5F9',
-                  }}
-                >
-                  <Text
+                <View style={{ flexDirection: 'row', gap: 10 }}>
+                  <TouchableOpacity
+                    activeOpacity={0.8}
+                    onPress={() => setStatus('Active')}
                     style={{
-                      fontSize: 11,
-                      fontWeight: '600',
-                      color: isDark ? '#94A3B8' : '#64748B',
-                    }}
-                  >
-                    Select
-                  </Text>
-                </View>
-                {roleDropdownOpen ? (
-                  <ChevronUp size={16} color="#64748B" />
-                ) : (
-                  <ChevronDown size={16} color="#64748B" />
-                )}
-              </View>
-            </TouchableOpacity>
-
-            {/* Dropdown Menu Options */}
-            {roleDropdownOpen && (
-              <View
-                style={{
-                  marginTop: 6,
-                  borderRadius: 14,
-                  borderWidth: 1,
-                  borderColor: isDark ? '#2E2E33' : '#CBD5E1',
-                  backgroundColor: isDark ? '#1E1E1E' : '#FFFFFF',
-                  overflow: 'hidden',
-                  elevation: 6,
-                  shadowColor: '#000',
-                  shadowOffset: { width: 0, height: 4 },
-                  shadowOpacity: 0.15,
-                  shadowRadius: 8,
-                }}
-              >
-                {ROLES.map((r, index) => {
-                  const isSelected = role === r;
-                  return (
-                    <TouchableOpacity
-                      key={r}
-                      activeOpacity={0.7}
-                      onPress={() => {
-                        setRole(r);
-                        setRoleDropdownOpen(false);
-                      }}
-                      style={{
-                        flexDirection: 'row',
-                        alignItems: 'center',
-                        justifyContent: 'space-between',
-                        paddingHorizontal: 14,
-                        paddingVertical: 10,
-                        borderBottomWidth: index === ROLES.length - 1 ? 0 : 1,
-                        borderBottomColor: isDark ? '#2E2E33' : '#F1F5F9',
-                        backgroundColor: isSelected
+                      flex: 1,
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      gap: 8,
+                      paddingVertical: 10,
+                      paddingHorizontal: 12,
+                      borderRadius: 10,
+                      borderWidth: 1.5,
+                      borderColor: status === 'Active' ? '#10B981' : isDark ? '#2E2E33' : '#E2E8F0',
+                      backgroundColor:
+                        status === 'Active'
                           ? isDark
-                            ? 'rgba(79, 70, 229, 0.15)'
-                            : '#EEF2FF'
-                          : 'transparent',
+                            ? 'rgba(16, 185, 129, 0.15)'
+                            : '#ECFDF5'
+                          : isDark
+                          ? '#1E1E1E'
+                          : '#FFFFFF',
+                    }}
+                  >
+                    <CheckCircle2 size={16} color={status === 'Active' ? '#10B981' : '#94A3B8'} />
+                    <Text
+                      style={{
+                        fontSize: 12.5,
+                        fontWeight: status === 'Active' ? '700' : '500',
+                        color:
+                          status === 'Active'
+                            ? isDark
+                              ? '#A7F3D0'
+                              : '#065F46'
+                            : isDark
+                            ? '#94A3B8'
+                            : '#64748B',
                       }}
                     >
-                      <View
-                        style={{
-                          flexDirection: 'row',
-                          alignItems: 'center',
-                          gap: 10,
-                        }}
-                      >
-                        <View>
-                          <Text
-                            style={{
-                              fontSize: 13,
-                              fontWeight: isSelected ? '700' : '500',
-                              color: isSelected
-                                ? '#4F46E5'
-                                : isDark
-                                ? '#FFFFFF'
-                                : '#0F172A',
-                            }}
-                          >
-                            {r}
-                          </Text>
-                          <Text style={{ fontSize: 10, color: '#64748B' }}>
-                            {ROLE_DESCRIPTIONS[r]}
-                          </Text>
-                        </View>
-                      </View>
-                      {isSelected && (
-                        <View
-                          style={{
-                            width: 20,
-                            height: 20,
-                            borderRadius: 10,
-                            backgroundColor: '#4F46E5',
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                          }}
-                        >
-                          <Check size={12} color="#FFFFFF" strokeWidth={3} />
-                        </View>
-                      )}
-                    </TouchableOpacity>
-                  );
-                })}
+                      Active
+                    </Text>
+                  </TouchableOpacity>
+
+                  <TouchableOpacity
+                    activeOpacity={0.8}
+                    onPress={() => setStatus('Inactive')}
+                    style={{
+                      flex: 1,
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      gap: 8,
+                      paddingVertical: 10,
+                      paddingHorizontal: 12,
+                      borderRadius: 10,
+                      borderWidth: 1.5,
+                      borderColor: status === 'Inactive' ? '#F43F5E' : isDark ? '#2E2E33' : '#E2E8F0',
+                      backgroundColor:
+                        status === 'Inactive'
+                          ? isDark
+                            ? 'rgba(244, 63, 94, 0.15)'
+                            : '#FFF1F2'
+                          : isDark
+                          ? '#1E1E1E'
+                          : '#FFFFFF',
+                    }}
+                  >
+                    <XCircle size={16} color={status === 'Inactive' ? '#F43F5E' : '#94A3B8'} />
+                    <Text
+                      style={{
+                        fontSize: 12.5,
+                        fontWeight: status === 'Inactive' ? '700' : '500',
+                        color:
+                          status === 'Inactive'
+                            ? isDark
+                              ? '#FDA4AF'
+                              : '#9F1239'
+                            : isDark
+                            ? '#94A3B8'
+                            : '#64748B',
+                      }}
+                    >
+                      Inactive
+                    </Text>
+                  </TouchableOpacity>
+                </View>
               </View>
             )}
 
-            {/* Role Description Note */}
-            <View
-              style={{
-                marginTop: 8,
-                padding: 10,
-                borderRadius: 10,
-                backgroundColor: isDark ? '#1E1E1E' : '#F8FAFC',
-                borderWidth: 1,
-                borderColor: isDark ? '#2E2E33' : '#E2E8F0',
-              }}
-            >
-              {role === 'Admin' ? (
+            {/* System Role Dropdown */}
+            {hasRoleField && (
+              <View style={{ marginTop: 2 }}>
                 <Text
                   style={{
-                    fontSize: 11,
-                    fontWeight: '500',
-                    color: isDark ? '#60A5FA' : '#2563EB',
+                    fontSize: 11.5,
+                    fontWeight: '700',
+                    textTransform: 'uppercase',
+                    color: isDark ? '#CBD5E1' : '#334155',
+                    letterSpacing: 0.5,
+                    marginBottom: 6,
                   }}
                 >
-                  <Text style={{ fontWeight: '700' }}>Admin: </Text>
-                  Unrestricted access across all Projects, Stores, Tools, Reports, and System Settings.
+                  System Role (RBAC) {isRoleRequired ? '*' : ''}
                 </Text>
-              ) : (
-                <Text
-                  style={{
-                    fontSize: 11,
-                    fontWeight: '500',
-                    color: isDark ? '#94A3B8' : '#64748B',
-                  }}
-                >
-                  <Text style={{ fontWeight: '700' }}>User: </Text>
-                  Standard access scope governed by assigned Projects, Stores, and Page Permissions.
-                </Text>
-              )}
-            </View>
-          </View>
-        )}
 
-        {/* User Permission & Scope Configuration */}
-        {role === 'User' && (
-          <View style={{ gap: 12, marginBottom: 16 }}>
-            {/* 1. Page Permissions */}
-            <View
-              style={{
-                padding: 12,
-                borderRadius: 12,
-                backgroundColor: isDark ? '#1E1E1E' : '#F8FAFC',
-                borderWidth: 1,
-                borderColor: isDark ? '#2E2E33' : '#E2E8F0',
-              }}
-            >
-              <View
-                style={{
-                  flexDirection: 'row',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  marginBottom: 10,
-                }}
-              >
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                  <LayoutDashboard size={15} color="#4F46E5" />
-                  <Text style={{ fontSize: 12, fontWeight: '700', color: isDark ? '#E2E8F0' : '#1E293B' }}>
-                    Allowed Pages ({allowedPages.length} of {ALL_PAGES.length} Granted)
-                  </Text>
-                </View>
                 <TouchableOpacity
-                  onPress={() => {
-                    if (allowedPages.length === ALL_PAGES.length) {
-                      setAllowedPages([]);
-                    } else {
-                      setAllowedPages(ALL_PAGES.map((p) => p.url));
-                    }
+                  activeOpacity={0.8}
+                  onPress={() => setRoleDropdownOpen((prev) => !prev)}
+                  style={{
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    paddingHorizontal: 12,
+                    paddingVertical: 10,
+                    borderRadius: 10,
+                    borderWidth: 1.5,
+                    borderColor: roleDropdownOpen ? '#4F46E5' : isDark ? '#2E2E33' : '#E2E8F0',
+                    backgroundColor: isDark ? '#262626' : '#FFFFFF',
                   }}
                 >
-                  <Text style={{ fontSize: 11, fontWeight: '700', color: '#4F46E5' }}>
-                    {allowedPages.length === ALL_PAGES.length ? 'Revoke All' : 'Grant All'}
-                  </Text>
-                </TouchableOpacity>
-              </View>
-
-              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
-                {ALL_PAGES.map((page) => {
-                  const isChecked = allowedPages.includes(page.url);
-                  return (
-                    <TouchableOpacity
-                      key={page.url}
-                      activeOpacity={0.7}
-                      onPress={() => togglePage(page.url)}
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                    <View
                       style={{
-                        flexDirection: 'row',
-                        alignItems: 'center',
-                        gap: 5,
-                        paddingHorizontal: 8,
-                        paddingVertical: 5,
+                        width: 32,
+                        height: 32,
                         borderRadius: 8,
-                        borderWidth: 1,
-                        backgroundColor: isChecked
-                          ? (isDark ? '#312E81' : '#EEF2FF')
-                          : (isDark ? '#262626' : '#FFFFFF'),
-                        borderColor: isChecked ? '#4F46E5' : (isDark ? '#3E3E42' : '#CBD5E1'),
+                        backgroundColor: isDark ? 'rgba(79, 70, 229, 0.2)' : '#EEF2FF',
+                        alignItems: 'center',
+                        justifyContent: 'center',
                       }}
                     >
-                      {isChecked ? (
-                        <CheckCircle2 size={12} color="#4F46E5" />
-                      ) : (
-                        <View style={{ width: 12, height: 12, borderRadius: 6, borderWidth: 1, borderColor: '#94A3B8' }} />
-                      )}
-                      <Text
-                        style={{
-                          fontSize: 11,
-                          fontWeight: isChecked ? '700' : '500',
-                          color: isChecked ? (isDark ? '#C7D2FE' : '#3730A3') : (isDark ? '#94A3B8' : '#475569'),
-                        }}
-                      >
-                        {page.title}
+                      <Shield size={16} color="#4F46E5" />
+                    </View>
+                    <View>
+                      <Text style={{ fontSize: 13, fontWeight: '700', color: theme.text }}>
+                        {role}
                       </Text>
-                    </TouchableOpacity>
-                  );
-                })}
-              </View>
-            </View>
-
-            {/* 2. Tool Inspection & Subuser Privileges */}
-            <View
-              style={{
-                padding: 12,
-                borderRadius: 12,
-                backgroundColor: isDark ? '#1E1E1E' : '#F8FAFC',
-                borderWidth: 1,
-                borderColor: isDark ? '#2E2E33' : '#E2E8F0',
-              }}
-            >
-              <View
-                style={{
-                  flexDirection: 'row',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  paddingBottom: 10,
-                  borderBottomWidth: 1,
-                  borderColor: isDark ? '#2E2E33' : '#E2E8F0',
-                }}
-              >
-                <View style={{ flex: 1, marginRight: 8 }}>
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                    <ClipboardCheck size={14} color="#059669" />
-                    <Text style={{ fontSize: 12, fontWeight: '700', color: isDark ? '#E2E8F0' : '#1E293B' }}>
-                      Tool Inspection Access
-                    </Text>
+                      <Text style={{ fontSize: 11, color: theme.textSecondary }}>
+                        {ROLE_DESCRIPTIONS[role]}
+                      </Text>
+                    </View>
                   </View>
-                  <Text style={{ fontSize: 10, color: isDark ? '#94A3B8' : '#64748B', marginTop: 2 }}>
-                    Allows user to conduct tool inspections & record Pass/Fail status.
-                  </Text>
-                </View>
-                <Switch
-                  value={hasInspectionAccess}
-                  onValueChange={setHasInspectionAccess}
-                  trackColor={{ false: '#CBD5E1', true: '#059669' }}
-                />
-              </View>
 
-              <View
-                style={{
-                  flexDirection: 'row',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  paddingTop: 10,
-                }}
-              >
-                <View style={{ flex: 1, marginRight: 8 }}>
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                    <UserCheck size={14} color="#4F46E5" />
-                    <Text style={{ fontSize: 12, fontWeight: '700', color: isDark ? '#E2E8F0' : '#1E293B' }}>
-                      Can Create Subusers
-                    </Text>
+                    <View
+                      style={{
+                        paddingHorizontal: 8,
+                        paddingVertical: 3,
+                        borderRadius: 6,
+                        backgroundColor: isDark ? '#2E2E33' : '#F1F5F9',
+                      }}
+                    >
+                      <Text style={{ fontSize: 11, fontWeight: '600', color: isDark ? '#94A3B8' : '#64748B' }}>
+                        Select
+                      </Text>
+                    </View>
+                    {roleDropdownOpen ? (
+                      <ChevronUp size={16} color="#64748B" />
+                    ) : (
+                      <ChevronDown size={16} color="#64748B" />
+                    )}
                   </View>
-                  <Text style={{ fontSize: 10, color: isDark ? '#94A3B8' : '#64748B', marginTop: 2 }}>
-                    Allows user to manage their own subuser team accounts.
-                  </Text>
-                </View>
-                <Switch
-                  value={canCreateUser}
-                  onValueChange={setCanCreateUser}
-                  trackColor={{ false: '#CBD5E1', true: '#4F46E5' }}
-                />
-              </View>
-            </View>
+                </TouchableOpacity>
 
-            {/* 3. Assigned Projects & Stores Scope */}
-            <View
-              style={{
-                padding: 12,
-                borderRadius: 12,
-                backgroundColor: isDark ? '#1E1E1E' : '#F8FAFC',
-                borderWidth: 1,
-                borderColor: isDark ? '#2E2E33' : '#E2E8F0',
-              }}
-            >
-              <View
-                style={{
-                  flexDirection: 'row',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  marginBottom: 8,
-                }}
-              >
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                  <FolderGit2 size={15} color="#4F46E5" />
-                  <Text style={{ fontSize: 12, fontWeight: '700', color: isDark ? '#E2E8F0' : '#1E293B' }}>
-                    Inventory Scope (Projects & Stores)
-                  </Text>
-                </View>
-                {loadingData && <ActivityIndicator size="small" color="#4F46E5" />}
-              </View>
-
-              {/* Projects */}
-              <View style={{ marginBottom: 10 }}>
-                <Text style={{ fontSize: 11, fontWeight: '600', color: isDark ? '#94A3B8' : '#64748B', marginBottom: 6 }}>
-                  Assigned Projects ({selectedProjects.length} Selected)
-                </Text>
-                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
-                  {allProjects.map((p) => {
-                    const isSel = selectedProjects.includes(p._id);
-                    return (
-                      <TouchableOpacity
-                        key={p._id}
-                        activeOpacity={0.7}
-                        onPress={() => toggleProject(p._id)}
-                        style={{
-                          flexDirection: 'row',
-                          alignItems: 'center',
-                          gap: 4,
-                          paddingHorizontal: 8,
-                          paddingVertical: 5,
-                          borderRadius: 8,
-                          borderWidth: 1,
-                          backgroundColor: isSel
-                            ? '#4F46E5'
-                            : (isDark ? '#262626' : '#FFFFFF'),
-                          borderColor: isSel ? '#4F46E5' : (isDark ? '#3E3E42' : '#CBD5E1'),
-                        }}
-                      >
-                        <FolderGit2 size={11} color={isSel ? '#FFFFFF' : '#64748B'} />
-                        <Text
+                {/* Dropdown Menu Options */}
+                {roleDropdownOpen && (
+                  <View
+                    style={{
+                      marginTop: 6,
+                      borderRadius: 10,
+                      borderWidth: 1,
+                      borderColor: isDark ? '#2E2E33' : '#CBD5E1',
+                      backgroundColor: isDark ? '#1E1E1E' : '#FFFFFF',
+                      overflow: 'hidden',
+                      elevation: 6,
+                      shadowColor: '#000',
+                      shadowOffset: { width: 0, height: 4 },
+                      shadowOpacity: 0.15,
+                      shadowRadius: 8,
+                    }}
+                  >
+                    {ROLES.map((r, index) => {
+                      const isSelected = role === r;
+                      return (
+                        <TouchableOpacity
+                          key={r}
+                          activeOpacity={0.7}
+                          onPress={() => {
+                            setRole(r);
+                            setRoleDropdownOpen(false);
+                          }}
                           style={{
-                            fontSize: 11,
-                            fontWeight: isSel ? '700' : '500',
-                            color: isSel ? '#FFFFFF' : (isDark ? '#E2E8F0' : '#334155'),
+                            flexDirection: 'row',
+                            alignItems: 'center',
+                            justifyContent: 'space-between',
+                            paddingHorizontal: 14,
+                            paddingVertical: 10,
+                            borderBottomWidth: index === ROLES.length - 1 ? 0 : 1,
+                            borderBottomColor: isDark ? '#2E2E33' : '#F1F5F9',
+                            backgroundColor: isSelected
+                              ? isDark
+                                ? 'rgba(79, 70, 229, 0.15)'
+                                : '#EEF2FF'
+                              : 'transparent',
                           }}
                         >
-                          {p.name}
-                        </Text>
-                      </TouchableOpacity>
-                    );
-                  })}
-                  {allProjects.length === 0 && (
-                    <Text style={{ fontSize: 11, fontStyle: 'italic', color: '#94A3B8' }}>
-                      No projects available.
+                          <View>
+                            <Text
+                              style={{
+                                fontSize: 13,
+                                fontWeight: isSelected ? '700' : '500',
+                                color: isSelected ? '#4F46E5' : theme.text,
+                              }}
+                            >
+                              {r}
+                            </Text>
+                            <Text style={{ fontSize: 10.5, color: theme.textSecondary }}>
+                              {ROLE_DESCRIPTIONS[r]}
+                            </Text>
+                          </View>
+                          {isSelected && (
+                            <View
+                              style={{
+                                width: 20,
+                                height: 20,
+                                borderRadius: 10,
+                                backgroundColor: '#4F46E5',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                              }}
+                            >
+                              <Check size={12} color="#FFFFFF" strokeWidth={3} />
+                            </View>
+                          )}
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </View>
+                )}
+
+                {/* Role Description Note */}
+                <View
+                  style={{
+                    marginTop: 8,
+                    padding: 10,
+                    borderRadius: 10,
+                    backgroundColor: isDark ? '#262626' : '#F8FAFC',
+                    borderWidth: 1,
+                    borderColor: isDark ? '#2E2E33' : '#E2E8F0',
+                  }}
+                >
+                  {role === 'Admin' ? (
+                    <Text
+                      style={{
+                        fontSize: 11,
+                        fontWeight: '500',
+                        color: isDark ? '#60A5FA' : '#2563EB',
+                      }}
+                    >
+                      <Text style={{ fontWeight: '700' }}>Admin: </Text>
+                      Unrestricted access across all Projects, Stores, Tools, Reports, and System Settings.
+                    </Text>
+                  ) : (
+                    <Text
+                      style={{
+                        fontSize: 11,
+                        fontWeight: '500',
+                        color: isDark ? '#94A3B8' : '#64748B',
+                      }}
+                    >
+                      <Text style={{ fontWeight: '700' }}>User: </Text>
+                      Standard access scope governed by assigned Projects, Stores, and Page Permissions.
                     </Text>
                   )}
                 </View>
               </View>
+            )}
 
-              {/* Stores */}
-              <View style={{ paddingTop: 8, borderTopWidth: 1, borderColor: isDark ? '#2E2E33' : '#E2E8F0' }}>
-                <Text style={{ fontSize: 11, fontWeight: '600', color: isDark ? '#94A3B8' : '#64748B', marginBottom: 6 }}>
-                  Assigned Stores ({selectedStores.length} Selected)
+            {/* Dynamic Custom Fields configured in Forms Management */}
+            <DynamicFieldsSection
+              slug="user-admin-form"
+              values={customFields}
+              onChange={(key, val) => setCustomFields((prev) => ({ ...prev, [key]: val }))}
+              onFieldsLoaded={setDynamicFieldsSchema}
+              excludeFieldNames={['name', 'user_id', 'email', 'phonenumber', 'phone', 'role', 'status', 'password']}
+            />
+          </View>
+        </View>
+
+        {/* Section 2: Allowed Pages Hierarchy (Matches Subuser UI format) */}
+        {role === 'User' && (
+          <View
+            style={[
+              styles.cardSection,
+              {
+                backgroundColor: isDark ? '#1E1E1E' : '#FFFFFF',
+                borderColor: isDark ? '#2E2E33' : '#E2E8F0',
+              },
+            ]}
+          >
+            <View style={styles.sectionHeaderBetween}>
+              <View style={{ flex: 1, marginRight: 8 }}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                  <LayoutDashboard size={16} color="#4F46E5" />
+                  <Text style={[styles.sectionTitle, { color: theme.text }]}>
+                    Allowed Pages ({grantedPagesCount} of {ALL_PAGES.length} Granted)
+                  </Text>
+                </View>
+                <Text style={[styles.sectionSubtitle, { color: theme.textSecondary }]}>
+                  Select which application pages and modules this user is authorized to access.
                 </Text>
-                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
-                  {allStores.map((s) => {
+              </View>
+
+              <TouchableOpacity
+                activeOpacity={0.7}
+                onPress={toggleSelectAllPages}
+                style={[
+                  styles.miniActionBtn,
+                  {
+                    backgroundColor: isDark ? '#262626' : '#F1F5F9',
+                    borderColor: theme.border,
+                  },
+                ]}
+              >
+                <Text style={[styles.miniActionText, { color: theme.primary }]}>
+                  {ALL_PAGES.filter((p) => !isScannerPage(p.url)).every((p) => hasPageAccess(allowedPages, p.url))
+                    ? 'Revoke All'
+                    : 'Grant All'}
+                </Text>
+              </TouchableOpacity>
+            </View>
+
+            <View style={styles.pagesGrid}>
+              {ALL_PAGES.map((page) => {
+                const isScanner = isScannerPage(page.url);
+                const isChecked = isScanner || hasPageAccess(allowedPages, page.url);
+                return (
+                  <TouchableOpacity
+                    key={page.url}
+                    activeOpacity={isScanner ? 1 : 0.7}
+                    onPress={() => togglePage(page.url)}
+                    style={[
+                      styles.pageCard,
+                      {
+                        backgroundColor: isChecked
+                          ? isDark
+                            ? 'rgba(79, 70, 229, 0.18)'
+                            : '#EEF2FF'
+                          : isDark
+                          ? '#0F172A'
+                          : '#FFFFFF',
+                        borderColor: isChecked ? (isScanner ? '#10B981' : '#4F46E5') : theme.border,
+                      },
+                    ]}
+                  >
+                    <View
+                      style={[
+                        styles.checkboxSquare,
+                        {
+                          backgroundColor: isChecked ? (isScanner ? '#10B981' : '#4F46E5') : 'transparent',
+                          borderColor: isChecked ? (isScanner ? '#10B981' : '#4F46E5') : '#94A3B8',
+                        },
+                      ]}
+                    >
+                      {isChecked && <Check size={12} color="#FFFFFF" strokeWidth={3} />}
+                    </View>
+
+                    <View style={{ flex: 1 }}>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+                        <Text
+                          style={[
+                            styles.pageCardTitle,
+                            {
+                              color: isChecked ? '#4F46E5' : theme.text,
+                              fontWeight: isChecked ? '700' : '600',
+                            },
+                          ]}
+                          numberOfLines={1}
+                        >
+                          {page.title}
+                        </Text>
+                        {isScanner && (
+                          <View
+                            style={{
+                              backgroundColor: isDark ? 'rgba(16, 185, 129, 0.2)' : '#D1FAE5',
+                              paddingHorizontal: 4,
+                              paddingVertical: 1,
+                              borderRadius: 4,
+                              marginLeft: 4,
+                            }}
+                          >
+                            <Text
+                              style={{
+                                fontSize: 8.5,
+                                fontWeight: '700',
+                                color: isDark ? '#6EE7B7' : '#065F46',
+                              }}
+                            >
+                              Always
+                            </Text>
+                          </View>
+                        )}
+                      </View>
+                      <Text style={[styles.pageCardDesc, { color: theme.textSecondary }]} numberOfLines={1}>
+                        {isScanner ? 'Permanently granted to all users' : page.desc}
+                      </Text>
+                    </View>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+          </View>
+        )}
+
+        {/* Section 3: Operational & Action Permissions (Matches Subuser UI format) */}
+        {role === 'User' && (
+          <View
+            style={[
+              styles.cardSection,
+              {
+                backgroundColor: isDark ? '#1E1E1E' : '#FFFFFF',
+                borderColor: isDark ? '#2E2E33' : '#E2E8F0',
+              },
+            ]}
+          >
+            <View style={styles.sectionHeaderRow}>
+              <ClipboardCheck size={16} color="#059669" />
+              <Text style={[styles.sectionTitle, { color: theme.text }]}>
+                Operational & Action Permissions
+              </Text>
+            </View>
+
+            <View style={{ gap: 10 }}>
+              {/* Tool Inspection Access */}
+              <View
+                style={[
+                  styles.inspectionBox,
+                  {
+                    backgroundColor: hasInspectionAccess
+                      ? isDark
+                        ? 'rgba(16, 185, 129, 0.12)'
+                        : '#ECFDF5'
+                      : isDark
+                      ? '#262626'
+                      : '#F8FAFC',
+                    borderColor: hasInspectionAccess ? '#10B981' : theme.border,
+                  },
+                ]}
+              >
+                <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 10, flex: 1, marginRight: 10 }}>
+                  <View
+                    style={[
+                      styles.smallIconBox,
+                      {
+                        backgroundColor: hasInspectionAccess ? '#D1FAE5' : isDark ? '#2E2E33' : '#E2E8F0',
+                      },
+                    ]}
+                  >
+                    <ClipboardCheck size={16} color={hasInspectionAccess ? '#059669' : '#64748B'} />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                      <Text style={{ fontSize: 13, fontWeight: '700', color: theme.text }}>
+                        Tool Inspection Access
+                      </Text>
+                      {hasInspectionAccess && (
+                        <View style={styles.enabledBadge}>
+                          <Text style={styles.enabledBadgeText}>Active</Text>
+                        </View>
+                      )}
+                    </View>
+                    <Text style={{ fontSize: 11, color: theme.textSecondary, marginTop: 2 }}>
+                      Allows user to conduct tool inspections & record Pass/Fail status.
+                    </Text>
+                  </View>
+                </View>
+
+                <Switch
+                  value={hasInspectionAccess}
+                  onValueChange={setHasInspectionAccess}
+                  trackColor={{ false: '#94A3B8', true: '#10B981' }}
+                  thumbColor="#FFFFFF"
+                />
+              </View>
+
+              {/* Create & Manage Subusers */}
+              <View
+                style={[
+                  styles.inspectionBox,
+                  {
+                    backgroundColor: canCreateUser
+                      ? isDark
+                        ? 'rgba(79, 70, 229, 0.12)'
+                        : '#EEF2FF'
+                      : isDark
+                      ? '#262626'
+                      : '#F8FAFC',
+                    borderColor: canCreateUser ? '#4F46E5' : theme.border,
+                  },
+                ]}
+              >
+                <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 10, flex: 1, marginRight: 10 }}>
+                  <View
+                    style={[
+                      styles.smallIconBox,
+                      {
+                        backgroundColor: canCreateUser ? '#EEF2FF' : isDark ? '#2E2E33' : '#E2E8F0',
+                      },
+                    ]}
+                  >
+                    <UserCheck size={16} color={canCreateUser ? '#4F46E5' : '#64748B'} />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                      <Text style={{ fontSize: 13, fontWeight: '700', color: theme.text }}>
+                        Create & Manage Subusers
+                      </Text>
+                      {canCreateUser && (
+                        <View style={[styles.enabledBadge, { backgroundColor: 'rgba(79, 70, 229, 0.2)' }]}>
+                          <Text style={[styles.enabledBadgeText, { color: '#4F46E5' }]}>Active</Text>
+                        </View>
+                      )}
+                    </View>
+                    <Text style={{ fontSize: 11, color: theme.textSecondary, marginTop: 2 }}>
+                      Allows this user to create and manage their own subuser team accounts.
+                    </Text>
+                  </View>
+                </View>
+
+                <Switch
+                  value={canCreateUser}
+                  onValueChange={setCanCreateUser}
+                  trackColor={{ false: '#94A3B8', true: '#4F46E5' }}
+                  thumbColor="#FFFFFF"
+                />
+              </View>
+            </View>
+          </View>
+        )}
+
+        {/* Section 4: Inventory Scope - Projects & Stores */}
+        {role === 'User' && (
+          <View
+            style={[
+              styles.cardSection,
+              {
+                backgroundColor: isDark ? '#1E1E1E' : '#FFFFFF',
+                borderColor: isDark ? '#2E2E33' : '#E2E8F0',
+              },
+            ]}
+          >
+            <View style={styles.sectionHeaderBetween}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                <FolderGit2 size={16} color="#4F46E5" />
+                <Text style={[styles.sectionTitle, { color: theme.text }]}>
+                  Inventory Scope (Projects & Stores)
+                </Text>
+              </View>
+              {loadingData && <ActivityIndicator size="small" color={theme.primary} />}
+            </View>
+
+            {/* Assigned Projects Scope */}
+            <View style={{ marginTop: 4 }}>
+              <Text style={[styles.subScopeTitle, { color: theme.text }]}>
+                Assigned Projects ({selectedProjects.length} of {allProjects.length} Selected)
+              </Text>
+              <View style={styles.pillsWrap}>
+                {allProjects.map((p) => {
+                  const isSel = selectedProjects.includes(p._id);
+                  return (
+                    <TouchableOpacity
+                      key={p._id}
+                      activeOpacity={0.7}
+                      onPress={() => toggleProject(p._id)}
+                      style={[
+                        styles.scopePill,
+                        {
+                          backgroundColor: isSel
+                            ? '#4F46E5'
+                            : isDark
+                            ? '#262626'
+                            : '#F8FAFC',
+                          borderColor: isSel ? '#4F46E5' : theme.border,
+                        },
+                      ]}
+                    >
+                      <FolderGit2 size={12} color={isSel ? '#FFFFFF' : '#64748B'} />
+                      <Text
+                        style={[
+                          styles.scopePillText,
+                          {
+                            color: isSel ? '#FFFFFF' : theme.text,
+                            fontWeight: isSel ? '700' : '500',
+                          },
+                        ]}
+                      >
+                        {p.name}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+                {allProjects.length === 0 && (
+                  <Text style={{ fontSize: 11, fontStyle: 'italic', color: theme.textSecondary }}>
+                    No projects available.
+                  </Text>
+                )}
+              </View>
+            </View>
+
+            {/* Assigned Stores Scope (Only shown when at least one project is selected) */}
+            {selectedProjects.length > 0 && (
+            <View
+              style={{
+                marginTop: 14,
+                paddingTop: 12,
+                borderTopWidth: 1,
+                borderColor: isDark ? '#2E2E33' : '#F1F5F9',
+              }}
+            >
+              <Text style={[styles.subScopeTitle, { color: theme.text }]}>
+                Assigned Stores ({selectedStores.length} of {availableStoresForProjects.length} Selected)
+              </Text>
+              <View style={styles.pillsWrap}>
+                {availableStoresForProjects.length === 0 ? (
+                  <Text style={{ fontSize: 11, fontStyle: 'italic', color: theme.textSecondary }}>
+                    No stores available under the selected project(s).
+                  </Text>
+                ) : (
+                  availableStoresForProjects.map((s) => {
                     const isSel = selectedStores.includes(s._id);
                     return (
                       <TouchableOpacity
                         key={s._id}
                         activeOpacity={0.7}
                         onPress={() => toggleStore(s._id)}
-                        style={{
-                          flexDirection: 'row',
-                          alignItems: 'center',
-                          gap: 4,
-                          paddingHorizontal: 8,
-                          paddingVertical: 5,
-                          borderRadius: 8,
-                          borderWidth: 1,
-                          backgroundColor: isSel
-                            ? '#059669'
-                            : (isDark ? '#262626' : '#FFFFFF'),
-                          borderColor: isSel ? '#059669' : (isDark ? '#3E3E42' : '#CBD5E1'),
-                        }}
+                        style={[
+                          styles.scopePill,
+                          {
+                            backgroundColor: isSel
+                              ? '#059669'
+                              : isDark
+                              ? '#262626'
+                              : '#F8FAFC',
+                            borderColor: isSel ? '#059669' : theme.border,
+                          },
+                        ]}
                       >
-                        <Store size={11} color={isSel ? '#FFFFFF' : '#64748B'} />
+                        <Store size={12} color={isSel ? '#FFFFFF' : '#64748B'} />
                         <Text
-                          style={{
-                            fontSize: 11,
-                            fontWeight: isSel ? '700' : '500',
-                            color: isSel ? '#FFFFFF' : (isDark ? '#E2E8F0' : '#334155'),
-                          }}
+                          style={[
+                            styles.scopePillText,
+                            {
+                              color: isSel ? '#FFFFFF' : theme.text,
+                              fontWeight: isSel ? '700' : '500',
+                            },
+                          ]}
                         >
                           {s.name}
                         </Text>
                       </TouchableOpacity>
                     );
-                  })}
-                  {allStores.length === 0 && (
-                    <Text style={{ fontSize: 11, fontStyle: 'italic', color: '#94A3B8' }}>
-                      No stores available.
-                    </Text>
-                  )}
-                </View>
+                  })
+                )}
               </View>
             </View>
+            )}
           </View>
         )}
 
-        {/* Dynamic Custom Fields configured in Forms Management (seamlessly inline, no box, no header) */}
-        <DynamicFieldsSection
-          slug="user-admin-form"
-          values={customFields}
-          onChange={(key, val) => setCustomFields((prev) => ({ ...prev, [key]: val }))}
-          onFieldsLoaded={setDynamicFieldsSchema}
-          excludeFieldNames={['name', 'user_id', 'email', 'phonenumber', 'phone', 'role', 'status', 'password']}
-        />
+        {/* Action Buttons */}
+        <View style={{ flexDirection: 'row', gap: 10, marginTop: 14 }}>
+          {isEdit && (
+            <TouchableOpacity
+              activeOpacity={0.8}
+              onPress={handleDelete}
+              disabled={deleting || submitting}
+              style={[styles.deleteBtn, { backgroundColor: '#FEE2E2' }]}
+            >
+              {deleting ? (
+                <ActivityIndicator size="small" color="#DC2626" />
+              ) : (
+                <Trash2 size={16} color="#DC2626" />
+              )}
+            </TouchableOpacity>
+          )}
 
-        {/* Delete button if editing */}
-        {isEdit && (
-          <TouchableOpacity
-            onPress={handleDelete}
-            disabled={deleting}
-            className="flex-row items-center justify-center gap-2 py-2.5 mb-2 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900"
-          >
-            {deleting ? (
-              <ActivityIndicator size="small" color="#E11D48" />
-            ) : (
-              <>
-                <Trash2 size={14} color="#E11D48" />
-                <Text className="text-xs font-bold text-rose-600 dark:text-rose-400">
-                  Delete User Account
-                </Text>
-              </>
-            )}
-          </TouchableOpacity>
-        )}
-      </ScrollView>
-
-      {/* Footer Buttons */}
-      <View className="flex-row gap-2.5 pt-3 border-t border-slate-100 dark:border-slate-800">
-        <View className="flex-1">
-          <Button title="Cancel" variant="outline" onPress={onClose} />
-        </View>
-        <View className="flex-1">
           <Button
-            title={isEdit ? 'Update User / Admin' : 'Create User / Admin'}
+            title="Cancel"
+            variant="outline"
+            onPress={onClose}
+            disabled={submitting}
+            style={{ flex: 1 }}
+          />
+
+          <Button
+            title={submitting ? 'Saving...' : isEdit ? 'Update User / Admin' : 'Create User / Admin'}
             onPress={handleSubmit}
-            loading={submitting}
+            disabled={submitting}
+            style={{ flex: 1.5, backgroundColor: '#4F46E5' }}
           />
         </View>
-      </View>
+      </ScrollView>
     </Modal>
   );
 };
+
+const styles = StyleSheet.create({
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    marginBottom: 14,
+  },
+  iconBox: {
+    width: 44,
+    height: 44,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  title: {
+    fontSize: 16.5,
+    fontWeight: '700',
+  },
+  subtitle: {
+    fontSize: 11.5,
+    marginTop: 2,
+    lineHeight: 16,
+  },
+  closeBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  cardSection: {
+    borderRadius: 14,
+    borderWidth: 1,
+    padding: 13,
+    marginBottom: 12,
+  },
+  sectionHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+    marginBottom: 10,
+    paddingBottom: 8,
+    borderBottomWidth: 1,
+    borderBottomColor: 'rgba(148, 163, 184, 0.2)',
+  },
+  sectionHeaderBetween: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    marginBottom: 10,
+    paddingBottom: 8,
+    borderBottomWidth: 1,
+    borderBottomColor: 'rgba(148, 163, 184, 0.2)',
+  },
+  sectionTitle: {
+    fontSize: 12.5,
+    fontWeight: '700',
+  },
+  sectionSubtitle: {
+    fontSize: 10.5,
+    marginTop: 2,
+    lineHeight: 14,
+  },
+  miniActionBtn: {
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 6,
+    borderWidth: 1,
+  },
+  miniActionText: {
+    fontSize: 10.5,
+    fontWeight: '700',
+  },
+  emptyBox: {
+    padding: 12,
+    borderRadius: 10,
+  },
+  pagesGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  pageCard: {
+    width: '48.5%',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    padding: 9,
+    borderRadius: 10,
+    borderWidth: 1,
+  },
+  checkboxSquare: {
+    width: 18,
+    height: 18,
+    borderRadius: 5,
+    borderWidth: 1.5,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  pageCardTitle: {
+    fontSize: 11.5,
+  },
+  pageCardDesc: {
+    fontSize: 9.5,
+    marginTop: 1,
+  },
+  inspectionBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    padding: 11,
+    borderRadius: 12,
+    borderWidth: 1,
+  },
+  smallIconBox: {
+    width: 30,
+    height: 30,
+    borderRadius: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  enabledBadge: {
+    backgroundColor: 'rgba(16, 185, 129, 0.2)',
+    paddingHorizontal: 5,
+    paddingVertical: 1,
+    borderRadius: 4,
+  },
+  enabledBadgeText: {
+    fontSize: 9.5,
+    fontWeight: '700',
+    color: '#059669',
+  },
+  subScopeTitle: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    marginBottom: 6,
+  },
+  pillsWrap: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+  },
+  scopePill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 8,
+    borderWidth: 1,
+  },
+  scopePillText: {
+    fontSize: 11,
+  },
+  deleteBtn: {
+    width: 44,
+    height: 44,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+});
 
 export default UserFormModal;

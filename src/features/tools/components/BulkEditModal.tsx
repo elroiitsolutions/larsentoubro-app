@@ -12,6 +12,9 @@ import {
   AlertTriangle,
   Building2,
   ChevronDown,
+  Check,
+  X,
+  Calendar,
 } from 'lucide-react-native';
 import { Modal } from '@/components/ui/Modal';
 import { Input } from '@/components/ui/Input';
@@ -39,7 +42,8 @@ const STATUS_OPTIONS = [
   'Missing',
 ];
 
-const VALIDATION_PRESETS = ['1 Year', '2 Years', '3 Years', '5 Years'];
+const VALIDATION_MONTH_OPTIONS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
+const VALIDATION_YEAR_OPTIONS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
 
 export const BulkEditModal: React.FC<BulkEditModalProps> = ({
   visible,
@@ -58,6 +62,9 @@ export const BulkEditModal: React.FC<BulkEditModalProps> = ({
   // Form Fields
   const [status, setStatus] = useState('');
   const [validityPeriod, setValidityPeriod] = useState('');
+  const [validityUnit, setValidityUnit] = useState<'Month' | 'Year'>('Month');
+  const [isCustomValidity, setIsCustomValidity] = useState(false);
+  const [customValidityNum, setCustomValidityNum] = useState('');
   const [dateOfSupply, setDateOfSupply] = useState('');
   const [supplierCode, setSupplierCode] = useState('');
   const [purchaserName, setPurchaserName] = useState('');
@@ -88,6 +95,9 @@ export const BulkEditModal: React.FC<BulkEditModalProps> = ({
   const resetForm = () => {
     setStatus('');
     setValidityPeriod('');
+    setValidityUnit('Month');
+    setIsCustomValidity(false);
+    setCustomValidityNum('');
     setDateOfSupply('');
     setSupplierCode('');
     setPurchaserName('');
@@ -285,43 +295,165 @@ export const BulkEditModal: React.FC<BulkEditModalProps> = ({
               style={{
                 flexDirection: 'row',
                 alignItems: 'center',
-                gap: 6,
-                marginBottom: 6,
-              }}
-            >
-              <Clock size={14} color="#D97706" />
-              <Text
-                style={{
-                  fontSize: 11,
-                  fontWeight: '700',
-                  textTransform: 'uppercase',
-                  letterSpacing: 0.8,
-                  color: theme.textSecondary,
-                }}
-              >
-                Validation Period
-              </Text>
-            </View>
-
-            {/* Presets */}
-            <View
-              style={{
-                flexDirection: 'row',
-                flexWrap: 'wrap',
-                gap: 6,
+                justifyContent: 'space-between',
                 marginBottom: 8,
               }}
             >
-              {VALIDATION_PRESETS.map((v) => {
-                const isSelected = validityPeriod === v;
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                <Clock size={14} color="#D97706" />
+                <Text
+                  style={{
+                    fontSize: 11,
+                    fontWeight: '700',
+                    textTransform: 'uppercase',
+                    letterSpacing: 0.8,
+                    color: theme.textSecondary,
+                  }}
+                >
+                  Validation Period
+                </Text>
+              </View>
+
+              {validityPeriod ? (
+                <TouchableOpacity
+                  onPress={() => {
+                    setValidityPeriod('');
+                    setIsCustomValidity(false);
+                    setCustomValidityNum('');
+                  }}
+                  style={{
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    gap: 4,
+                    paddingHorizontal: 8,
+                    paddingVertical: 3,
+                    borderRadius: 6,
+                    backgroundColor: isDark ? '#374151' : '#F3F4F6',
+                  }}
+                >
+                  <X size={12} color={theme.textSecondary} />
+                  <Text style={{ fontSize: 10, fontWeight: '600', color: theme.textSecondary }}>
+                    Clear
+                  </Text>
+                </TouchableOpacity>
+              ) : null}
+            </View>
+
+            {/* Active Selected Badge */}
+            {validityPeriod ? (
+              <View
+                style={{
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  gap: 6,
+                  paddingHorizontal: 10,
+                  paddingVertical: 6,
+                  borderRadius: 8,
+                  backgroundColor: '#D9770615',
+                  borderWidth: 1,
+                  borderColor: '#D9770640',
+                  marginBottom: 8,
+                }}
+              >
+                <Check size={14} color="#D97706" />
+                <Text style={{ fontSize: 12, fontWeight: '700', color: '#D97706' }}>
+                  Selected: {validityPeriod}
+                </Text>
+              </View>
+            ) : null}
+
+            {/* Step 1: Unit Selector Tabs (Month vs Year) */}
+            <View
+              style={{
+                flexDirection: 'row',
+                borderRadius: 10,
+                backgroundColor: isDark ? '#1E293B' : '#F1F5F9',
+                padding: 3,
+                marginBottom: 8,
+              }}
+            >
+              <TouchableOpacity
+                activeOpacity={0.7}
+                onPress={() => {
+                  setValidityUnit('Month');
+                  setIsCustomValidity(false);
+                  if (validityPeriod) {
+                    const match = validityPeriod.match(/\d+/);
+                    const n = match ? parseInt(match[0], 10) : 1;
+                    const cappedM = Math.min(Math.max(n, 1), 11);
+                    setValidityPeriod(`${cappedM} ${cappedM === 1 ? 'Month' : 'Months'}`);
+                  }
+                }}
+                style={{
+                  flex: 1,
+                  paddingVertical: 7,
+                  borderRadius: 8,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  backgroundColor: validityUnit === 'Month' ? (isDark ? '#334155' : '#FFFFFF') : 'transparent',
+                }}
+              >
+                <Text
+                  style={{
+                    fontSize: 12,
+                    fontWeight: '700',
+                    color: validityUnit === 'Month' ? (isDark ? '#F97316' : '#D97706') : theme.textSecondary,
+                  }}
+                >
+                  🗓️ Month (1 – 11 Months)
+                </Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                activeOpacity={0.7}
+                onPress={() => {
+                  setValidityUnit('Year');
+                  setIsCustomValidity(false);
+                  if (validityPeriod) {
+                    const match = validityPeriod.match(/\d+/);
+                    const n = match ? parseInt(match[0], 10) : 1;
+                    const cappedY = Math.min(Math.max(n, 1), 10);
+                    setValidityPeriod(`${cappedY} ${cappedY === 1 ? 'Year' : 'Years'}`);
+                  }
+                }}
+                style={{
+                  flex: 1,
+                  paddingVertical: 7,
+                  borderRadius: 8,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  backgroundColor: validityUnit === 'Year' ? (isDark ? '#334155' : '#FFFFFF') : 'transparent',
+                }}
+              >
+                <Text
+                  style={{
+                    fontSize: 12,
+                    fontWeight: '700',
+                    color: validityUnit === 'Year' ? (isDark ? '#F97316' : '#D97706') : theme.textSecondary,
+                  }}
+                >
+                  📅 Year (1 – 10 Years)
+                </Text>
+              </TouchableOpacity>
+            </View>
+
+            {/* Step 2: Number Options Pills */}
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 8 }}>
+              {(validityUnit === 'Month' ? VALIDATION_MONTH_OPTIONS : VALIDATION_YEAR_OPTIONS).map((num) => {
+                const label = `${num} ${validityUnit === 'Month' ? (num === 1 ? 'Month' : 'Months') : (num === 1 ? 'Year' : 'Years')}`;
+                const isSelected = validityPeriod === label && !isCustomValidity;
                 return (
                   <TouchableOpacity
-                    key={v}
+                    key={num}
                     activeOpacity={0.7}
-                    onPress={() => setValidityPeriod(isSelected ? '' : v)}
+                    onPress={() => {
+                      setIsCustomValidity(false);
+                      setCustomValidityNum('');
+                      setValidityPeriod(isSelected ? '' : label);
+                    }}
                     style={{
-                      paddingHorizontal: 10,
-                      paddingVertical: 6,
+                      paddingHorizontal: 11,
+                      paddingVertical: 7,
                       borderRadius: 8,
                       backgroundColor: isSelected
                         ? '#D97706'
@@ -339,20 +471,75 @@ export const BulkEditModal: React.FC<BulkEditModalProps> = ({
                         color: isSelected ? '#FFFFFF' : theme.text,
                       }}
                     >
-                      {v}
+                      {label}
                     </Text>
                   </TouchableOpacity>
                 );
               })}
+
+              {/* Custom Number Pill (strictly digits only) */}
+              <TouchableOpacity
+                activeOpacity={0.7}
+                onPress={() => {
+                  setIsCustomValidity(!isCustomValidity);
+                }}
+                style={{
+                  paddingHorizontal: 11,
+                  paddingVertical: 7,
+                  borderRadius: 8,
+                  backgroundColor: isCustomValidity
+                    ? '#D97706'
+                    : isDark
+                    ? '#1E293B'
+                    : '#F1F5F9',
+                  borderWidth: 1,
+                  borderColor: isCustomValidity ? '#D97706' : theme.border,
+                }}
+              >
+                <Text
+                  style={{
+                    fontSize: 11,
+                    fontWeight: '700',
+                    color: isCustomValidity ? '#FFFFFF' : theme.text,
+                  }}
+                >
+                  Custom Number...
+                </Text>
+              </TouchableOpacity>
             </View>
 
-            <Input
-              placeholder="Or enter custom (e.g. 31-12-2028 or 2 Years)"
-              value={validityPeriod}
-              onChangeText={setValidityPeriod}
-            />
+            {/* Custom Numeric-Only Input when Custom Number is chosen */}
+            {isCustomValidity && (
+              <View style={{ marginBottom: 8 }}>
+                <Input
+                  placeholder={validityUnit === 'Month' ? 'Enter months (1 - 11)' : 'Enter years (e.g. 15)'}
+                  keyboardType="number-pad"
+                  value={customValidityNum}
+                  onChangeText={(text) => {
+                    // Strictly allow digits only! Letters/gibberish stripped immediately
+                    const cleanDigits = text.replace(/[^0-9]/g, '');
+                    setCustomValidityNum(cleanDigits);
+                    if (!cleanDigits) {
+                      setValidityPeriod('');
+                      return;
+                    }
+                    const n = parseInt(cleanDigits, 10);
+                    if (n > 0) {
+                      if (validityUnit === 'Month') {
+                        const capped = Math.min(n, 11);
+                        setValidityPeriod(`${capped} ${capped === 1 ? 'Month' : 'Months'}`);
+                      } else {
+                        setValidityPeriod(`${n} ${n === 1 ? 'Year' : 'Years'}`);
+                      }
+                    } else {
+                      setValidityPeriod('');
+                    }
+                  }}
+                />
+              </View>
+            )}
 
-            {/* Additive logic notice */}
+            {/* Notice */}
             <View
               style={{
                 flexDirection: 'row',
@@ -363,7 +550,7 @@ export const BulkEditModal: React.FC<BulkEditModalProps> = ({
                 borderWidth: 1,
                 borderColor: isDark ? '#2D3748' : '#DCFCE7',
                 gap: 8,
-                marginTop: 6,
+                marginTop: 2,
               }}
             >
               <Info size={15} color="#16A34A" style={{ marginTop: 1 }} />
@@ -375,7 +562,7 @@ export const BulkEditModal: React.FC<BulkEditModalProps> = ({
                   lineHeight: 16,
                 }}
               >
-                Entering/selecting validation years in bulk edit automatically adds with each tool's existing validation years (e.g. Tool with 1 Year + 2 Years = 3 Years).
+                Updates the validation period for all selected tools (e.g. 1 Month, 4 Months, 2 Years, 5 Years).
               </Text>
             </View>
           </View>

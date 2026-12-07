@@ -33,8 +33,15 @@ export function responseInterceptor(response: AxiosResponse): AxiosResponse {
   return response;
 }
 
+type UnauthorizedHandler = () => void;
+let onUnauthorizedHandler: UnauthorizedHandler | null = null;
+
+export function setOnUnauthorized(handler: UnauthorizedHandler | null) {
+  onUnauthorizedHandler = handler;
+}
+
 /**
- * Response error interceptor - handles 401 token cleanup.
+ * Response error interceptor - handles 401 token cleanup and triggers auth state reset.
  */
 export async function responseErrorInterceptor(error: AxiosError): Promise<never> {
   const status = error.response?.status;
@@ -45,6 +52,10 @@ export async function responseErrorInterceptor(error: AxiosError): Promise<never
       await secureStorage.deleteItemAsync(STORAGE_KEYS.USER_DATA);
     } catch (e) {
       // Ignore cleanup error
+    }
+
+    if (onUnauthorizedHandler) {
+      onUnauthorizedHandler();
     }
   }
 

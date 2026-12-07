@@ -20,7 +20,7 @@ import {
   ChevronRight,
   Plus,
   Eye,
-  Filter,
+  SlidersHorizontal,
   Clock,
   CheckSquare,
   Square,
@@ -76,7 +76,7 @@ const QUICK_STATUS_OPTIONS = [
 export default function AllToolsScreen() {
   const flatListRef = useRef<FlatList>(null);
   const router = useRouter();
-  const searchParams = useLocalSearchParams<{ status?: string }>();
+  const searchParams = useLocalSearchParams<{ status?: string; search?: string }>();
   const { user } = useAuthStore();
   const { openSidebar } = useSidebarStore();
   const { theme, isDark } = useAppTheme();
@@ -117,6 +117,9 @@ export default function AllToolsScreen() {
   const [filters, setFilters] = useState<ToolFilterState>(() => ({
     status: searchParams.status || "All",
     printStatus: "All",
+    expiryStatus: "All",
+    startDate: "",
+    endDate: "",
     category: "All",
     validation: "All",
     makeYear: "All",
@@ -150,6 +153,8 @@ export default function AllToolsScreen() {
     let count = 0;
     if (filters.status && filters.status !== "All") count++;
     if (filters.printStatus && filters.printStatus !== "All") count++;
+    if (filters.expiryStatus && filters.expiryStatus !== "All") count++;
+    if (filters.startDate || filters.endDate) count++;
     if (filters.category && filters.category !== "All") count++;
     if (filters.validation && filters.validation !== "All") count++;
     if (filters.makeYear && filters.makeYear !== "All") count++;
@@ -180,6 +185,12 @@ export default function AllToolsScreen() {
       }));
     }
   }, [searchParams.status]);
+
+  useEffect(() => {
+    if (searchParams.search) {
+      setSearchQuery(searchParams.search);
+    }
+  }, [searchParams.search]);
 
   const selectedTools = useMemo(() => {
     const list: ToolRecord[] = [];
@@ -245,6 +256,9 @@ export default function AllToolsScreen() {
         search: debouncedSearchQuery.trim() || undefined,
         status: filters.status !== "All" ? filters.status : undefined,
         printStatus: filters.printStatus !== "All" ? filters.printStatus : undefined,
+        expiryStatus: filters.expiryStatus && filters.expiryStatus !== "All" ? filters.expiryStatus : undefined,
+        startDate: filters.startDate || undefined,
+        endDate: filters.endDate || undefined,
         category: filters.category !== "All" ? filters.category : undefined,
         validation: filters.validation !== "All" ? filters.validation : undefined,
         makeYear: filters.makeYear !== "All" ? filters.makeYear : undefined,
@@ -837,7 +851,7 @@ export default function AllToolsScreen() {
               )}
             </TouchableOpacity>
 
-            <TouchableOpacity
+             <TouchableOpacity
               activeOpacity={0.85}
               onPress={() => setIsSelectionMode(false)}
               style={{
@@ -850,7 +864,7 @@ export default function AllToolsScreen() {
               <Text style={{ fontSize: 12, fontWeight: "700", color: "#4338CA" }}>
                 Done
               </Text>
-            </TouchableOpacity>
+            </TouchableOpacity> 
           </View>
         </View>
       ) : (
@@ -1033,26 +1047,67 @@ export default function AllToolsScreen() {
           </View>
 
           <TouchableOpacity
-            activeOpacity={0.7}
+            activeOpacity={0.75}
             onPress={() => setFilterModalVisible(true)}
             style={{
+              height: 42,
+              paddingHorizontal: 12,
+              borderRadius: 12,
+              backgroundColor:
+                activeFilterCount > 0
+                  ? "#2563EB"
+                  : isDark
+                  ? "#1E1E1E"
+                  : "#FFFFFF",
+              borderWidth: 1,
+              borderColor:
+                activeFilterCount > 0
+                  ? "#2563EB"
+                  : isDark
+                  ? "#2E2E33"
+                  : "#E2E8F0",
               flexDirection: "row",
               alignItems: "center",
-              paddingHorizontal: 12,
-              height: 42,
-              borderRadius: 12,
-              backgroundColor: activeFilterCount > 0 ? "#2563EB" : isDark ? "#262626" : "#F1F5F9",
-              borderWidth: 1,
-              borderColor: activeFilterCount > 0 ? "#2563EB" : isDark ? "#2E2E33" : "#CBD5E1",
+              gap: 6,
             }}
           >
-            <Filter
-              size={16}
-              color={activeFilterCount > 0 ? "#FFFFFF" : isDark ? "#94A3B8" : "#64748B"}
+            <SlidersHorizontal
+              size={15}
+              color={
+                activeFilterCount > 0
+                  ? "#FFFFFF"
+                  : isDark
+                  ? "#E2E8F0"
+                  : "#334155"
+              }
             />
+            <Text
+              style={{
+                fontSize: 12.5,
+                fontWeight: "600",
+                color:
+                  activeFilterCount > 0
+                    ? "#FFFFFF"
+                    : isDark
+                    ? "#E2E8F0"
+                    : "#334155",
+              }}
+            >
+              Filters
+            </Text>
             {activeFilterCount > 0 && (
-              <View className="ml-1.5 bg-white rounded-full w-4 h-4 items-center justify-center">
-                <Text className="text-[10px] font-bold text-blue-600">
+              <View
+                style={{
+                  minWidth: 18,
+                  height: 18,
+                  borderRadius: 9,
+                  backgroundColor: "rgba(255,255,255,0.22)",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  paddingHorizontal: 5,
+                }}
+              >
+                <Text style={{ fontSize: 10, fontWeight: "800", color: "#FFFFFF" }}>
                   {activeFilterCount}
                 </Text>
               </View>
@@ -1120,24 +1175,20 @@ export default function AllToolsScreen() {
                   flexDirection: "row",
                   alignItems: "center",
                   gap: 6,
-                  paddingHorizontal: 12,
-                  paddingVertical: 6,
-                  borderRadius: 9999,
+                  paddingHorizontal: 14,
+                  paddingVertical: 6.5,
+                  borderRadius: 20,
                   borderWidth: 1,
                   borderColor: isActive
-                    ? isDark
-                      ? "#3B82F6"
-                      : "#2563EB"
+                    ? "#2563EB"
                     : isDark
-                    ? "#2E2E33"
+                    ? "#333333"
                     : "#E2E8F0",
                   backgroundColor: isActive
-                    ? isDark
-                      ? "#1E3A8A"
-                      : "#2563EB"
+                    ? "#2563EB"
                     : isDark
                     ? "#262626"
-                    : "#F1F5F9",
+                    : "#FFFFFF",
                 }}
               >
                 {opt.color && (
@@ -1173,10 +1224,45 @@ export default function AllToolsScreen() {
         {(filters.category !== "All" ||
           filters.validation !== "All" ||
           filters.makeYear !== "All" ||
+          (filters.expiryStatus && filters.expiryStatus !== "All") ||
+          Boolean(filters.startDate || filters.endDate) ||
           (filters.printStatus && filters.printStatus !== "All" && filters.status !== "All") ||
           (filters.toolCode && filters.toolCode.trim() !== "") ||
           (filters.purchaserName && filters.purchaserName.trim() !== "")) && (
           <View className="flex-row flex-wrap items-center gap-1.5 pt-2">
+            {(filters.startDate || filters.endDate) && (
+              <View className="flex-row items-center bg-blue-50 dark:bg-blue-950 border border-blue-200 dark:border-blue-800 px-2 py-0.5 rounded-lg gap-1">
+                <Clock size={10} color="#2563EB" />
+                <Text className="text-[11px] font-semibold text-blue-900 dark:text-blue-200">
+                  {filters.startDate || "..."} → {filters.endDate || "..."}
+                </Text>
+                <TouchableOpacity
+                  onPress={() => setFilters((prev) => ({ ...prev, startDate: "", endDate: "" }))}
+                  className="ml-0.5"
+                >
+                  <X size={12} color="#2563EB" />
+                </TouchableOpacity>
+              </View>
+            )}
+
+            {filters.expiryStatus && filters.expiryStatus !== "All" && (
+              <View className="flex-row items-center bg-amber-50 dark:bg-amber-950 border border-amber-200 dark:border-amber-800 px-2 py-0.5 rounded-lg gap-1">
+                <Clock size={10} color="#D97706" />
+                <Text className="text-[11px] font-semibold text-amber-900 dark:text-amber-200">
+                  {filters.expiryStatus === "expiring_soon"
+                    ? "Expiring Soon"
+                    : filters.expiryStatus === "expired"
+                    ? "Expired"
+                    : "Valid"}
+                </Text>
+                <TouchableOpacity
+                  onPress={() => setFilters((prev) => ({ ...prev, expiryStatus: "All" }))}
+                  className="ml-0.5"
+                >
+                  <X size={12} color="#D97706" />
+                </TouchableOpacity>
+              </View>
+            )}
             {filters.printStatus && filters.printStatus !== "All" && filters.status !== "All" && (
               <View className="flex-row items-center bg-blue-50 dark:bg-blue-950 border border-blue-200 dark:border-blue-800 px-2 py-0.5 rounded-lg gap-1">
                 <Printer size={10} color="#2563EB" />
@@ -1255,6 +1341,9 @@ export default function AllToolsScreen() {
                 setFilters({
                   status: "All",
                   printStatus: "All",
+                  expiryStatus: "All",
+                  startDate: "",
+                  endDate: "",
                   category: "All",
                   validation: "All",
                   makeYear: "All",
@@ -1292,6 +1381,7 @@ export default function AllToolsScreen() {
         <FlatList
           ref={flatListRef}
           data={tools}
+          style={{ flex: 1, backgroundColor: isDark ? "#121212" : "#F8FAFC" }}
           extraData={selectedToolIds}
           bounces={true}
           overScrollMode="always"
@@ -1305,7 +1395,7 @@ export default function AllToolsScreen() {
           keyExtractor={(item, index) => (item._id ? `${item._id}-${index}` : String(index))}
           contentContainerStyle={{
             padding: 16,
-            paddingBottom: selectedToolIds.size > 0 ? 100 : 40,
+            paddingBottom: selectedToolIds.size > 0 ? 170 : 90,
           }}
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
@@ -1329,11 +1419,31 @@ export default function AllToolsScreen() {
 
             return (
               <Card
-                className={`mb-3 ${
-                  isSelected
-                    ? "border-2 border-blue-500 bg-blue-50/20 dark:bg-blue-950/20"
-                    : "border-slate-100 dark:border-[#2E2E33]"
-                }`}
+                className="mb-3"
+                style={{
+                  backgroundColor: isSelected
+                    ? isDark
+                      ? "rgba(30, 58, 138, 0.25)"
+                      : "#EFF6FF"
+                    : isDark
+                    ? "#1E1E1E"
+                    : "#FFFFFF",
+                  borderColor: isSelected
+                    ? isDark
+                      ? "#3B82F6"
+                    : "#2563EB"
+                    : isDark
+                    ? "#2E2E33"
+                    : "#E2E8F0",
+                  borderWidth: isSelected ? 2 : 1,
+                  borderRadius: 18,
+                  padding: 16,
+                  shadowColor: "#000",
+                  shadowOffset: { width: 0, height: 2 },
+                  shadowOpacity: isDark ? 0 : 0.05,
+                  shadowRadius: 8,
+                  elevation: 2,
+                }}
               >
                 <TouchableOpacity
                   activeOpacity={0.75}
@@ -1352,12 +1462,12 @@ export default function AllToolsScreen() {
                   }}
                 >
                   {/* Card Header Row */}
-                  <View className="flex-row items-start justify-between mb-2.5">
-                    <View className="flex-row items-center flex-1 mr-2">
+                  <View style={{ flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between", marginBottom: 10 }}>
+                    <View style={{ flexDirection: "row", alignItems: "center", flex: 1, marginRight: 8 }}>
                       {isSelectionMode && (
                         <TouchableOpacity
                           onPress={() => toggleSelectTool(item._id, item)}
-                          style={{ marginRight: 12 }}
+                          style={{ marginRight: 10 }}
                           hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                         >
                           {isSelected ? (
@@ -1368,37 +1478,167 @@ export default function AllToolsScreen() {
                         </TouchableOpacity>
                       )}
 
-                      <View className="w-10 h-10 rounded-xl bg-slate-100 dark:bg-[#262626] items-center justify-center mr-3 border border-slate-200 dark:border-[#2E2E33]">
-                        <Wrench size={18} color={isDark ? "#94A3B8" : "#64748B"} />
+                      {/* Wrench Icon Box */}
+                      <View
+                        style={{
+                          width: 44,
+                          height: 44,
+                          borderRadius: 14,
+                          backgroundColor: isDark ? "rgba(99, 102, 241, 0.18)" : "#EEF2FF",
+                          alignItems: "center",
+                          justifyContent: "center",
+                          marginRight: 12,
+                        }}
+                      >
+                        <Wrench size={20} color="#6366F1" />
                       </View>
-                      <View className="flex-1">
+
+                      {/* Tool Title & ID Pill */}
+                      <View style={{ flex: 1, justifyContent: "center" }}>
                         <Text
-                          className="text-[15px] font-bold text-slate-900 dark:text-white"
+                          style={{
+                            fontSize: 15.5,
+                            fontWeight: "700",
+                            color: isDark ? "#FFFFFF" : "#0F172A",
+                            letterSpacing: -0.2,
+                          }}
                           numberOfLines={1}
                         >
                           {item.name || item.description || item.toolType || "Industrial Tool"}
                         </Text>
-                        <Text className="text-[11px] font-mono font-semibold text-slate-600 dark:text-slate-400 mt-0.5">
-                          ID: {item.toolId || item.toolCode || item._id.substring(item._id.length - 6).toUpperCase()}
-                        </Text>
+
+                        <View style={{ flexDirection: "row", alignItems: "center", gap: 5, marginTop: 4 }}>
+                          <Text
+                            style={{
+                              fontSize: 12,
+                              fontWeight: "600",
+                              color: isDark ? "#94A3B8" : "#64748B",
+                            }}
+                          >
+                            ID:
+                          </Text>
+                          <View
+                            style={{
+                              backgroundColor: isDark ? "#27272A" : "#F1F5F9",
+                              paddingHorizontal: 8,
+                              paddingVertical: 2,
+                              borderRadius: 6,
+                              borderWidth: 1,
+                              borderColor: isDark ? "#3F3F46" : "#E2E8F0",
+                            }}
+                          >
+                            <Text
+                              style={{
+                                fontSize: 11.5,
+                                fontFamily: Platform.OS === "ios" ? "Menlo" : "monospace",
+                                fontWeight: "700",
+                                color: isDark ? "#E2E8F0" : "#1E293B",
+                              }}
+                            >
+                              {item.toolId || item.toolCode || item._id.substring(item._id.length - 6).toUpperCase()}
+                            </Text>
+                          </View>
+                        </View>
                       </View>
                     </View>
 
-                    <View className="items-end gap-1">
-                      <StatusBadge status={item.status || "Available"} size="sm" />
+                    {/* Badges Column: Status + Printed */}
+                    <View style={{ alignItems: "flex-end", gap: 5 }}>
+                      {/* Status Badge */}
+                      {(() => {
+                        const statusText = (item.status || "Available").toUpperCase();
+                        let bg = isDark ? "rgba(16, 185, 129, 0.2)" : "#DCFCE7";
+                        let border = isDark ? "rgba(16, 185, 129, 0.35)" : "#BBF7D0";
+                        let text = isDark ? "#34D399" : "#15803D";
+
+                        if (
+                          statusText.includes("MISSING") ||
+                          statusText.includes("DAMAGED") ||
+                          statusText.includes("LOST") ||
+                          statusText.includes("REJECTED")
+                        ) {
+                          bg = isDark ? "rgba(239, 68, 68, 0.2)" : "#FEE2E2";
+                          border = isDark ? "rgba(239, 68, 68, 0.35)" : "#FECACA";
+                          text = isDark ? "#F87171" : "#BE123C";
+                        } else if (statusText.includes("REPAIR") || statusText.includes("MAINTENANCE")) {
+                          bg = isDark ? "rgba(245, 158, 11, 0.2)" : "#FEF3C7";
+                          border = isDark ? "rgba(245, 158, 11, 0.35)" : "#FDE68A";
+                          text = isDark ? "#FBBF24" : "#B45309";
+                        } else if (
+                          statusText.includes("TRANSIT") ||
+                          statusText.includes("MOVING") ||
+                          statusText.includes("ASSIGNED") ||
+                          statusText.includes("PENDING")
+                        ) {
+                          bg = isDark ? "rgba(59, 130, 246, 0.2)" : "#DBEAFE";
+                          border = isDark ? "rgba(59, 130, 246, 0.35)" : "#BFDBFE";
+                          text = isDark ? "#60A5FA" : "#1D4ED8";
+                        } else if (statusText.includes("SCRAP") || statusText.includes("DECOMMISSIONED")) {
+                          bg = isDark ? "rgba(168, 85, 247, 0.2)" : "#F3E8FF";
+                          border = isDark ? "rgba(168, 85, 247, 0.35)" : "#E9D5FF";
+                          text = isDark ? "#C084FC" : "#7E22CE";
+                        }
+
+                        return (
+                          <View
+                            style={{
+                              backgroundColor: bg,
+                              borderWidth: 1,
+                              borderColor: border,
+                              borderRadius: 6,
+                              paddingHorizontal: 8,
+                              paddingVertical: 2.5,
+                            }}
+                          >
+                            <Text
+                              style={{
+                                color: text,
+                                fontSize: 10,
+                                fontWeight: "800",
+                                letterSpacing: 0.5,
+                              }}
+                            >
+                              {statusText}
+                            </Text>
+                          </View>
+                        );
+                      })()}
+
+                      {/* Printed Badge */}
                       <View
-                        className={`px-1.5 py-0.5 rounded border ${
-                          item.isPrinted
-                            ? "bg-emerald-100 dark:bg-emerald-950/80 border-emerald-200 dark:border-emerald-800/60"
-                            : "bg-slate-100 dark:bg-[#262626] border-slate-200 dark:border-[#2E2E33]"
-                        }`}
+                        style={{
+                          backgroundColor: item.isPrinted
+                            ? isDark
+                              ? "rgba(16, 185, 129, 0.18)"
+                              : "#DCFCE7"
+                            : isDark
+                            ? "rgba(245, 158, 11, 0.18)"
+                            : "#FEF3C7",
+                          borderWidth: 1,
+                          borderColor: item.isPrinted
+                            ? isDark
+                              ? "rgba(16, 185, 129, 0.35)"
+                              : "#BBF7D0"
+                            : isDark
+                            ? "rgba(245, 158, 11, 0.35)"
+                            : "#FDE68A",
+                          borderRadius: 6,
+                          paddingHorizontal: 8,
+                          paddingVertical: 2.5,
+                        }}
                       >
                         <Text
-                          className={`text-[9px] font-bold ${
-                            item.isPrinted
-                              ? "text-emerald-700 dark:text-emerald-300"
-                              : "text-slate-500 dark:text-slate-300"
-                          }`}
+                          style={{
+                            fontSize: 10,
+                            fontWeight: "800",
+                            color: item.isPrinted
+                              ? isDark
+                                ? "#34D399"
+                                : "#15803D"
+                              : isDark
+                              ? "#FBBF24"
+                              : "#B45309",
+                          }}
                         >
                           {item.isPrinted ? "✓ Printed" : "Not Printed"}
                         </Text>
@@ -1407,23 +1647,38 @@ export default function AllToolsScreen() {
                   </View>
 
                   {/* Specs Row */}
-                  <View className="bg-slate-50 dark:bg-[#181818] rounded-xl p-2.5 my-1 flex-row flex-wrap items-center justify-between border border-slate-100 dark:border-[#262626] gap-1.5">
-                    <View className="flex-row items-center gap-1.5">
-                      <Tag size={12} color={isDark ? "#94A3B8" : "#64748B"} />
-                      <Text className="text-xs text-slate-500 dark:text-slate-400">
+                  <View
+                    style={{
+                      backgroundColor: isDark ? "#18181B" : "#F8FAFC",
+                      borderRadius: 14,
+                      paddingHorizontal: 14,
+                      paddingVertical: 10,
+                      marginVertical: 4,
+                      flexDirection: "row",
+                      flexWrap: "wrap",
+                      alignItems: "center",
+                      justifyContent: "space-between",
+                      borderWidth: 1,
+                      borderColor: isDark ? "#27272A" : "#E2E8F0",
+                      gap: 8,
+                    }}
+                  >
+                    <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                      <Tag size={13} color={isDark ? "#94A3B8" : "#64748B"} />
+                      <Text style={{ fontSize: 12, color: isDark ? "#94A3B8" : "#64748B", fontWeight: "500" }}>
                         Category:{" "}
-                        <Text className="font-semibold text-slate-800 dark:text-slate-200">
+                        <Text style={{ fontWeight: "700", color: isDark ? "#F1F5F9" : "#0F172A" }}>
                           {item.category || item.toolType || "General"}
                         </Text>
                       </Text>
                     </View>
 
                     {validationVal !== "-" && (
-                      <View className="flex-row items-center gap-1.5">
-                        <Clock size={12} color={isDark ? "#94A3B8" : "#64748B"} />
-                        <Text className="text-xs text-slate-500 dark:text-slate-400">
+                      <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                        <Clock size={13} color={isDark ? "#94A3B8" : "#64748B"} />
+                        <Text style={{ fontSize: 12, color: isDark ? "#94A3B8" : "#64748B", fontWeight: "500" }}>
                           Validation:{" "}
-                          <Text className="font-semibold text-slate-800 dark:text-slate-200">
+                          <Text style={{ fontWeight: "700", color: isDark ? "#F1F5F9" : "#0F172A" }}>
                             {validationVal}
                           </Text>
                         </Text>
@@ -1431,11 +1686,11 @@ export default function AllToolsScreen() {
                     )}
 
                     {locationName && (
-                      <View className="flex-row items-center gap-1.5">
-                        <MapPin size={12} color={isDark ? "#94A3B8" : "#64748B"} />
-                        <Text className="text-xs text-slate-500 dark:text-slate-400" numberOfLines={1}>
+                      <View style={{ flexDirection: "row", alignItems: "center", gap: 6, width: "100%", marginTop: 2 }}>
+                        <MapPin size={13} color={isDark ? "#94A3B8" : "#64748B"} />
+                        <Text style={{ fontSize: 12, color: isDark ? "#94A3B8" : "#64748B", fontWeight: "500" }} numberOfLines={1}>
                           Store:{" "}
-                          <Text className="font-semibold text-slate-800 dark:text-slate-200">
+                          <Text style={{ fontWeight: "700", color: isDark ? "#F1F5F9" : "#0F172A" }}>
                             {locationName}
                           </Text>
                         </Text>
@@ -1444,10 +1699,26 @@ export default function AllToolsScreen() {
                   </View>
 
                   {/* Card Action Row */}
-                  <View className="flex-row items-center justify-between pt-2.5 border-t border-slate-100 dark:border-[#262626] mt-1.5">
-                    <View className="flex-row items-center gap-1.5">
-                      <Eye size={13} color={isDark ? "#94A3B8" : "#64748B"} />
-                      <Text className="text-xs text-slate-500 dark:text-slate-400">
+                  <View
+                    style={{
+                      flexDirection: "row",
+                      alignItems: "center",
+                      justifyContent: "space-between",
+                      paddingTop: 10,
+                      borderTopWidth: 1,
+                      borderTopColor: isDark ? "#27272A" : "#F1F5F9",
+                      marginTop: 8,
+                    }}
+                  >
+                    <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                      <Eye size={14} color={isDark ? "#94A3B8" : "#64748B"} />
+                      <Text
+                        style={{
+                          fontSize: 12,
+                          color: isDark ? "#94A3B8" : "#64748B",
+                          fontWeight: "500",
+                        }}
+                      >
                         Tap for Quick View
                       </Text>
                     </View>
@@ -1458,12 +1729,22 @@ export default function AllToolsScreen() {
                         e.stopPropagation();
                         router.push(`/tools/${item._id}` as any);
                       }}
-                      className="flex-row items-center gap-1 bg-slate-100 dark:bg-[#262626] px-2.5 py-1 rounded-lg border border-slate-200 dark:border-[#2E2E33]"
+                      style={{
+                        flexDirection: "row",
+                        alignItems: "center",
+                        gap: 4,
+                        backgroundColor: isDark ? "rgba(99, 102, 241, 0.16)" : "#EEF2FF",
+                        paddingHorizontal: 12,
+                        paddingVertical: 6,
+                        borderRadius: 10,
+                        borderWidth: 1,
+                        borderColor: isDark ? "rgba(99, 102, 241, 0.3)" : "#DBEAFE",
+                      }}
                     >
-                      <Text className="text-xs font-bold text-slate-700 dark:text-slate-200">
+                      <Text style={{ fontSize: 12, fontWeight: "700", color: "#4F46E5" }}>
                         Full Details
                       </Text>
-                      <ChevronRight size={13} color={isDark ? "#94A3B8" : "#64748B"} />
+                      <ChevronRight size={13} color="#4F46E5" />
                     </TouchableOpacity>
                   </View>
                 </TouchableOpacity>
@@ -1514,6 +1795,9 @@ export default function AllToolsScreen() {
                   setFilters({
                     status: "All",
                     printStatus: "All",
+                    expiryStatus: "All",
+                    startDate: "",
+                    endDate: "",
                     category: "All",
                     validation: "All",
                     makeYear: "All",
@@ -1525,57 +1809,92 @@ export default function AllToolsScreen() {
         />
       )}
 
-      {/* Floating Selected Tools Trigger Bar (Exact Tools Page Pattern) */}
+      {/* Floating Selected Tools Trigger Bar (Elevated above Bottom Navigation Bar) */}
       {selectedToolIds.size > 0 && (
-        <SafeAreaView
-          edges={["bottom"]}
-          className="absolute bottom-4 left-4 right-4 z-40"
+        <View
+          style={{
+            position: "absolute",
+            bottom: Platform.OS === "ios" ? 92 : 82,
+            left: 14,
+            right: 14,
+            zIndex: 1000,
+            elevation: 16,
+            shadowColor: "#000",
+            shadowOffset: { width: 0, height: 4 },
+            shadowOpacity: 0.25,
+            shadowRadius: 10,
+          }}
         >
           <View
             style={{
               backgroundColor: isDark ? "#1E1E1E" : "#0F172A",
               borderColor: isDark ? "#2E2E33" : "#334155",
               borderWidth: 1,
+              borderRadius: 18,
+              padding: 10,
+              paddingHorizontal: 14,
+              flexDirection: "row",
+              alignItems: "center",
+              justifyContent: "space-between",
             }}
-            className="rounded-2xl p-2.5 px-3.5 flex-row items-center justify-between shadow-2xl"
           >
             {/* Left: Tap to open modal */}
             <TouchableOpacity
               activeOpacity={0.7}
               onPress={() => setSelectedToolsModalOpen(true)}
-              className="flex-row items-center gap-2.5 flex-1 mr-2"
+              style={{ flexDirection: "row", alignItems: "center" }}
             >
-              <View className="bg-blue-600 px-2.5 py-1 rounded-full">
-                <Text className="text-xs font-bold text-white">
+              <View
+                style={{
+                  backgroundColor: "#2563EB",
+                  paddingHorizontal: 12,
+                  paddingVertical: 6,
+                  borderRadius: 9999,
+                }}
+              >
+                <Text style={{ fontSize: 13, fontWeight: "800", color: "#FFFFFF" }}>
                   {selectedToolIds.size.toLocaleString()} Selected
                 </Text>
               </View>
-              <Text className="text-xs text-slate-300 font-medium" numberOfLines={1}>
-                Tap to view options & actions
-              </Text>
             </TouchableOpacity>
 
             {/* Right: Actions Button & Clear */}
-            <View className="flex-row items-center gap-2">
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
               <TouchableOpacity
                 activeOpacity={0.85}
                 onPress={() => setSelectedToolsModalOpen(true)}
-                className="bg-blue-600 px-3.5 py-2 rounded-xl flex-row items-center gap-1.5"
+                style={{
+                  backgroundColor: "#2563EB",
+                  paddingHorizontal: 14,
+                  paddingVertical: 8,
+                  borderRadius: 12,
+                  flexDirection: "row",
+                  alignItems: "center",
+                  gap: 6,
+                }}
               >
                 <Sparkles size={14} color="#FFFFFF" />
-                <Text className="text-xs font-bold text-white">Options</Text>
+                <Text style={{ fontSize: 12, fontWeight: "800", color: "#FFFFFF" }}>
+                  Options
+                </Text>
               </TouchableOpacity>
 
               <TouchableOpacity
                 onPress={handleClearSelection}
                 hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                className="p-2 rounded-xl bg-slate-200 dark:bg-[#262626] border border-slate-300 dark:border-[#2E2E33]"
+                style={{
+                  padding: 8,
+                  borderRadius: 12,
+                  backgroundColor: isDark ? "#262626" : "#334155",
+                  borderWidth: 1,
+                  borderColor: isDark ? "#2E2E33" : "#475569",
+                }}
               >
                 <X size={14} color="#94A3B8" />
               </TouchableOpacity>
             </View>
           </View>
-        </SafeAreaView>
+        </View>
       )}
 
       {/* Selected Tools Options Modal */}

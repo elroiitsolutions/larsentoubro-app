@@ -7,6 +7,7 @@ export default function TabsLayout() {
 
   return (
     <Tabs
+      backBehavior="history"
       screenOptions={{
         headerShown: false,
         tabBarStyle: { display: "none" },
@@ -29,6 +30,7 @@ export default function TabsLayout() {
       <Tabs.Screen
         name="settings"
         options={{
+          href: null,
           title: "Settings",
           tabBarIcon: ({ color }) => <Settings size={20} color={color} />,
         }}

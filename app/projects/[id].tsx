@@ -27,7 +27,7 @@ export default function ProjectStoresScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const { user } = useAuthStore();
-  const { theme, isDark } = useAppTheme();
+  const { theme } = useAppTheme();
 
   const [project, setProject] = useState<ProjectRecord | null>(null);
   const [stores, setStores] = useState<StoreRecord[]>([]);
@@ -114,8 +114,27 @@ export default function ProjectStoresScreen() {
       subtitle={subtitle}
       showBack={true}
       requiredPage="/stores"
-      headerRight={
-        canManage && project ? (
+    >
+      {/* Search Bar & Add Store Button Row */}
+      <View
+        style={{
+          paddingHorizontal: 16,
+          paddingTop: 12,
+          paddingBottom: 10,
+          flexDirection: "row",
+          alignItems: "center",
+          gap: 8,
+        }}
+      >
+        <View style={{ flex: 1 }}>
+          <SearchBar
+            value={searchQuery}
+            onChangeText={setSearchQuery}
+            placeholder="Search stores, location..."
+          />
+        </View>
+
+        {canManage && project && (
           <TouchableOpacity
             activeOpacity={0.75}
             onPress={() =>
@@ -127,36 +146,20 @@ export default function ProjectStoresScreen() {
             style={{
               flexDirection: "row",
               alignItems: "center",
+              justifyContent: "center",
               gap: 5,
               backgroundColor: theme.primary,
               paddingHorizontal: 12,
-              paddingVertical: 7,
-              borderRadius: 10,
+              height: 44,
+              borderRadius: 12,
             }}
           >
             <Plus size={15} color="#FFFFFF" strokeWidth={2.5} />
-            <Text style={{ color: "#FFFFFF", fontWeight: "700", fontSize: 12 }}>
+            <Text style={{ color: "#FFFFFF", fontWeight: "700", fontSize: 12.5 }}>
               Add Store
             </Text>
           </TouchableOpacity>
-        ) : undefined
-      }
-    >
-      {/* Search Bar */}
-      <View
-        style={{
-          paddingHorizontal: 16,
-          paddingVertical: 10,
-          borderBottomWidth: 1,
-          borderColor: theme.border,
-          backgroundColor: isDark ? "#181818" : "#FFFFFF",
-        }}
-      >
-        <SearchBar
-          value={searchQuery}
-          onChangeText={setSearchQuery}
-          placeholder="Search stores by name, location, incharge..."
-        />
+        )}
       </View>
 
       {/* Main List */}
@@ -177,7 +180,7 @@ export default function ProjectStoresScreen() {
           keyExtractor={(item) => item._id}
           contentContainerStyle={{
             paddingHorizontal: 16,
-            paddingTop: 14,
+            paddingTop: 4,
             paddingBottom: 80,
           }}
           showsVerticalScrollIndicator={false}
