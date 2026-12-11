@@ -9,9 +9,10 @@ import {
   StyleSheet,
   Platform,
 } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useRouter, useLocalSearchParams } from 'expo-router';
 import {
   Users,
+  User,
   Shield,
   Mail,
   Phone,
@@ -47,11 +48,13 @@ import { UserFormModal } from '@/features/users/components/UserFormModal';
 import { SubuserFormModal } from '@/features/users/components/SubuserFormModal';
 import { GuestUserFormModal } from '@/features/users/components/GuestUserFormModal';
 import { ExtendGuestModal } from '@/features/users/components/ExtendGuestModal';
+import { countSelectablePages } from '@/utils/permissions';
 
 type UserTab = 'users' | 'subusers' | 'guests';
 
 export default function UsersScreen() {
   const router = useRouter();
+  const params = useLocalSearchParams<{ tab?: string; extendGuestId?: string }>();
   const { theme, isDark } = useAppTheme();
   const { user: currentUser } = useAuthStore();
 
@@ -60,7 +63,11 @@ export default function UsersScreen() {
     isAdmin || (currentUser as any)?.canCreateUser
   );
 
-  const [activeTab, setActiveTab] = useState<UserTab>(isAdmin ? 'users' : 'subusers');
+  const [activeTab, setActiveTab] = useState<UserTab>(() => {
+    if (params.tab === 'guests') return 'guests';
+    if (params.tab === 'subusers') return 'subusers';
+    return isAdmin ? 'users' : 'subusers';
+  });
   const [userList, setUserList] = useState<UserRecord[]>([]);
   const [guestList, setGuestList] = useState<GuestUserRecord[]>([]);
   const [loading, setLoading] = useState(true);
@@ -85,10 +92,43 @@ export default function UsersScreen() {
   const [guestToExtend, setGuestToExtend] = useState<GuestUserRecord | null>(null);
 
   useEffect(() => {
-    if (!isAdmin && activeTab === 'users') {
+    if (!isAdmin && activeTab === 'users' && params.tab !== 'users') {
       setActiveTab('subusers');
     }
-  }, [isAdmin, activeTab]);
+  }, [isAdmin, activeTab, params.tab]);
+
+  // Sync tab from params if changed
+  useEffect(() => {
+    if (params.tab === 'guests' && activeTab !== 'guests') {
+      setActiveTab('guests');
+    } else if (params.tab === 'subusers' && activeTab !== 'subusers') {
+      setActiveTab('subusers');
+    } else if (params.tab === 'users' && activeTab !== 'users' && isAdmin) {
+      setActiveTab('users');
+    }
+  }, [params.tab, isAdmin]);
+
+  // Auto-open Extend Guest Modal if extendGuestId is passed
+  useEffect(() => {
+    if (params.extendGuestId) {
+      if (activeTab !== 'guests') {
+        setActiveTab('guests');
+        return;
+      }
+      const existing = guestList.find((g) => g._id === params.extendGuestId);
+      if (existing) {
+        setGuestToExtend(existing);
+        setExtendModalVisible(true);
+      } else {
+        guestUserService.getGuestUserById(params.extendGuestId).then((g) => {
+          if (g) {
+            setGuestToExtend(g);
+            setExtendModalVisible(true);
+          }
+        }).catch((e) => console.warn("Failed to find guest to extend:", e));
+      }
+    }
+  }, [params.extendGuestId, activeTab, guestList]);
 
   const fetchData = useCallback(async () => {
     try {
@@ -229,23 +269,6 @@ export default function UsersScreen() {
       title={isAdmin ? "Users & Access Directory" : "Subuser Team Accounts"}
       showBack
       requiredPage="/users"
-      headerRight={
-        (isAdmin || (canManageSubusers && (activeTab === 'subusers' || activeTab === 'guests'))) ? (
-          <TouchableOpacity
-            onPress={handleOpenAdd}
-            className="flex-row items-center gap-1.5 px-3 py-1.5 rounded-xl bg-indigo-600 active:bg-indigo-700 shadow-sm"
-          >
-            <UserPlus size={14} color="#FFFFFF" />
-            <Text className="text-xs font-bold text-white">
-              {activeTab === 'guests'
-                ? 'Add Guest'
-                : isAdmin && activeTab === 'users'
-                ? 'Add User / Admin'
-                : 'Add Subuser'}
-            </Text>
-          </TouchableOpacity>
-        ) : undefined
-      }
     >
       {/* Tabs Switcher: Org Users | Subusers | Guest Users */}
       {(isAdmin || canManageSubusers) && (
@@ -253,108 +276,98 @@ export default function UsersScreen() {
           style={[
             styles.tabBar,
             {
-              backgroundColor: isDark ? '#0F172A' : '#F1F5F9',
-              borderColor: theme.border,
+              backgroundColor: isDark ? '#1E1E1E' : '#F1F5F9',
+              borderColor: isDark ? '#2E2E33' : '#E2E8F0',
             },
           ]}
         >
-          {isAdmin && (
-            <TouchableOpacity
-              activeOpacity={0.8}
-              onPress={() => setActiveTab('users')}
-              style={[
-                styles.tabItem,
-                activeTab === 'users' && [
-                  styles.tabItemActive,
-                  { backgroundColor: theme.surface },
-                ],
-              ]}
-            >
-              <Text
+          {[
+            ...(isAdmin ? [{ key: 'users' as const, label: 'Org Users' }] : []),
+            { key: 'subusers' as const, label: 'Subuser Accounts' },
+            { key: 'guests' as const, label: 'Guest Users' },
+          ].map((tab) => {
+            const isActive = activeTab === tab.key;
+            return (
+              <TouchableOpacity
+                key={tab.key}
+                activeOpacity={0.8}
+                onPress={() => setActiveTab(tab.key)}
                 style={[
-                  styles.tabText,
-                  {
-                    color: activeTab === 'users' ? theme.primary : theme.textSecondary,
-                    fontWeight: activeTab === 'users' ? '700' : '500',
-                  },
+                  styles.tabItem,
+                  isActive && [
+                    styles.tabItemActive,
+                    { backgroundColor: '#2563EB' },
+                  ],
                 ]}
-                numberOfLines={1}
               >
-                Org Users
-              </Text>
-            </TouchableOpacity>
-          )}
-
-          <TouchableOpacity
-            activeOpacity={0.8}
-            onPress={() => setActiveTab('subusers')}
-            style={[
-              styles.tabItem,
-              activeTab === 'subusers' && [
-                styles.tabItemActive,
-                { backgroundColor: theme.surface },
-              ],
-            ]}
-          >
-            <Text
-              style={[
-                styles.tabText,
-                {
-                  color: activeTab === 'subusers' ? theme.primary : theme.textSecondary,
-                  fontWeight: activeTab === 'subusers' ? '700' : '500',
-                },
-              ]}
-              numberOfLines={1}
-            >
-              Subuser Accounts
-            </Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            activeOpacity={0.8}
-            onPress={() => setActiveTab('guests')}
-            style={[
-              styles.tabItem,
-              activeTab === 'guests' && [
-                styles.tabItemActive,
-                { backgroundColor: theme.surface },
-              ],
-            ]}
-          >
-            <Text
-              style={[
-                styles.tabText,
-                {
-                  color: activeTab === 'guests' ? theme.primary : theme.textSecondary,
-                  fontWeight: activeTab === 'guests' ? '700' : '500',
-                },
-              ]}
-              numberOfLines={1}
-            >
-              Guest Users
-            </Text>
-          </TouchableOpacity>
+                <Text
+                  style={[
+                    styles.tabText,
+                    {
+                      color: isActive ? '#FFFFFF' : isDark ? '#94A3B8' : '#475569',
+                      fontWeight: isActive ? '700' : '600',
+                    },
+                  ]}
+                  numberOfLines={1}
+                >
+                  {tab.label}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
         </View>
       )}
 
-      {/* Search Bar */}
+      {/* Search Bar & Add Button Row */}
       <View
         style={{
           paddingHorizontal: 16,
           paddingVertical: 10,
+          backgroundColor: isDark ? '#121212' : '#F8FAFC',
           borderBottomWidth: 1,
-          borderColor: theme.border,
+          borderColor: isDark ? '#27272A' : '#E2E8F0',
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: 8,
         }}
       >
-        <SearchBar
-          value={searchQuery}
-          onChangeText={setSearchQuery}
-          placeholder={
-            activeTab === 'guests'
-              ? 'Search guest users by name, mobile, org...'
-              : `Search ${activeTab === 'users' ? 'users' : 'subusers'} by name, ID, email...`
-          }
-        />
+        <View style={{ flex: 1 }}>
+          <SearchBar
+            value={searchQuery}
+            onChangeText={setSearchQuery}
+            placeholder={
+              activeTab === 'guests'
+                ? 'Search guests, mobile, org...'
+                : `Search ${activeTab === 'users' ? 'users' : 'subusers'}...`
+            }
+          />
+        </View>
+
+        {(isAdmin || (canManageSubusers && (activeTab === 'subusers' || activeTab === 'guests'))) && (
+          <TouchableOpacity
+            activeOpacity={0.75}
+            onPress={handleOpenAdd}
+            style={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: 5,
+              backgroundColor: theme.primary,
+              paddingHorizontal: 12,
+              height: 44,
+              borderRadius: 12,
+            }}
+          >
+            <UserPlus size={15} color="#FFFFFF" />
+            <Text style={{ color: '#FFFFFF', fontWeight: '700', fontSize: 12.5 }}>
+              {activeTab === 'guests'
+                ? 'Add Guest'
+                : isAdmin && activeTab === 'users'
+                ? 'Add User / Admin'
+                : 'Add Subuser'}
+            </Text>
+          </TouchableOpacity>
+        )}
       </View>
 
       {/* List */}
@@ -366,7 +379,8 @@ export default function UsersScreen() {
         <FlatList
           data={filteredGuestList}
           keyExtractor={(item) => item._id}
-          contentContainerStyle={{ padding: 16, paddingBottom: 60 }}
+          style={{ flex: 1, backgroundColor: isDark ? '#121212' : '#F8FAFC' }}
+          contentContainerStyle={{ padding: 16, paddingBottom: 80 }}
           showsVerticalScrollIndicator={false}
           refreshControl={
             <RefreshControl
@@ -381,83 +395,177 @@ export default function UsersScreen() {
             const isExpired = status === 'Expired';
             const isExpiringSoon = status === 'Expiring Soon';
 
+            let statusBg = isDark ? 'rgba(16, 185, 129, 0.2)' : '#DCFCE7';
+            let statusBorder = isDark ? 'rgba(16, 185, 129, 0.35)' : '#BBF7D0';
+            let statusText = isDark ? '#34D399' : '#15803D';
+
+            if (isExpired) {
+              statusBg = isDark ? 'rgba(239, 68, 68, 0.2)' : '#FEE2E2';
+              statusBorder = isDark ? 'rgba(239, 68, 68, 0.35)' : '#FECACA';
+              statusText = isDark ? '#F87171' : '#BE123C';
+            } else if (isExpiringSoon) {
+              statusBg = isDark ? 'rgba(245, 158, 11, 0.2)' : '#FEF3C7';
+              statusBorder = isDark ? 'rgba(245, 158, 11, 0.35)' : '#FDE68A';
+              statusText = isDark ? '#FBBF24' : '#B45309';
+            }
+
             return (
-              <View style={{ marginBottom: 12 }}>
-                <Card style={{ padding: 14 }}>
-                  {/* Header: Name, Guest Badge, Status */}
-                  <View
-                    style={{
-                      flexDirection: 'row',
-                      justifyContent: 'space-between',
-                      alignItems: 'flex-start',
-                      marginBottom: 6,
-                    }}
-                  >
-                    <View style={{ flex: 1, marginRight: 8 }}>
-                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                        <Text
-                          style={{
-                            fontSize: 15,
-                            fontWeight: 'bold',
-                            color: theme.text,
-                          }}
-                        >
-                          {item.name}
-                        </Text>
+              <Card
+                className="mb-3"
+                style={{
+                  backgroundColor: isDark ? '#1E1E1E' : '#FFFFFF',
+                  borderRadius: 18,
+                  borderWidth: 1,
+                  borderColor: isDark ? '#2E2E33' : '#E2E8F0',
+                  padding: 16,
+                  marginBottom: 12,
+                  shadowColor: '#000',
+                  shadowOffset: { width: 0, height: 2 },
+                  shadowOpacity: isDark ? 0 : 0.05,
+                  shadowRadius: 8,
+                  elevation: 2,
+                }}
+              >
+                {/* Header: Avatar, Name, Guest Badge, Status */}
+                <View
+                  style={{
+                    flexDirection: 'row',
+                    alignItems: 'flex-start',
+                    justifyContent: 'space-between',
+                    marginBottom: 10,
+                  }}
+                >
+                  <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1, marginRight: 8 }}>
+                    {/* Squircle Avatar */}
+                    <View
+                      style={{
+                        width: 44,
+                        height: 44,
+                        borderRadius: 14,
+                        backgroundColor: isDark ? 'rgba(245, 158, 11, 0.18)' : '#FEF3C7',
+                        borderWidth: 1,
+                        borderColor: isDark ? 'rgba(245, 158, 11, 0.3)' : '#FDE68A',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        marginRight: 12,
+                      }}
+                    >
+                      <User size={20} color="#D97706" />
+                    </View>
+
+                    <View style={{ flex: 1, justifyContent: 'center' }}>
+                      <Text
+                        style={{
+                          fontSize: 16,
+                          fontWeight: '700',
+                          color: isDark ? '#FFFFFF' : '#0F172A',
+                          letterSpacing: -0.2,
+                        }}
+                        numberOfLines={1}
+                      >
+                        {item.name}
+                      </Text>
+
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 4, flexWrap: 'wrap' }}>
                         <View
                           style={{
-                            paddingHorizontal: 6,
+                            paddingHorizontal: 7,
                             paddingVertical: 2,
                             borderRadius: 6,
-                            backgroundColor: isDark ? '#312E81' : '#EEF2FF',
+                            backgroundColor: isDark ? '#27272A' : '#F1F5F9',
                             borderWidth: 1,
-                            borderColor: isDark ? '#4338CA' : '#C7D2FE',
+                            borderColor: isDark ? '#3F3F46' : '#E2E8F0',
                           }}
                         >
                           <Text
                             style={{
-                              fontSize: 9.5,
+                              fontSize: 10,
                               fontWeight: '700',
-                              color: isDark ? '#C7D2FE' : '#4338CA',
+                              color: isDark ? '#E2E8F0' : '#475569',
                               textTransform: 'uppercase',
                             }}
                           >
                             Guest Access
                           </Text>
                         </View>
+
+                        {item.organization ? (
+                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                            <Building size={11} color="#64748B" />
+                            <Text style={{ fontSize: 11, color: '#64748B', fontWeight: '500' }}>
+                              {item.organization}
+                            </Text>
+                          </View>
+                        ) : null}
                       </View>
-
-                      {item.organization ? (
-                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 4 }}>
-                          <Building size={11} color={theme.textSecondary} />
-                          <Text style={{ fontSize: 11, color: theme.textSecondary }}>
-                            {item.organization}
-                          </Text>
-                        </View>
-                      ) : null}
                     </View>
-
-                    <StatusBadge status={status} size="sm" />
                   </View>
 
+                  {/* Status Badge */}
+                  <View
+                    style={{
+                      backgroundColor: statusBg,
+                      borderWidth: 1,
+                      borderColor: statusBorder,
+                      borderRadius: 6,
+                      paddingHorizontal: 8,
+                      paddingVertical: 2.5,
+                    }}
+                  >
+                    <Text
+                      style={{
+                        fontSize: 10,
+                        fontWeight: '800',
+                        letterSpacing: 0.5,
+                        color: statusText,
+                      }}
+                    >
+                      {status.toUpperCase()}
+                    </Text>
+                  </View>
+                </View>
+
+                {/* Inset Specs / Contact Box */}
+                <View
+                  style={{
+                    backgroundColor: isDark ? '#18181B' : '#F8FAFC',
+                    borderRadius: 14,
+                    paddingHorizontal: 14,
+                    paddingVertical: 10,
+                    marginVertical: 4,
+                    borderWidth: 1,
+                    borderColor: isDark ? '#27272A' : '#E2E8F0',
+                    gap: 8,
+                  }}
+                >
                   {/* Contact info: Phone & Email */}
                   <View
                     style={{
                       flexDirection: 'row',
                       flexWrap: 'wrap',
                       alignItems: 'center',
-                      gap: 12,
-                      marginTop: 4,
-                      marginBottom: 6,
+                      gap: 8,
                     }}
                   >
-                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                    <View
+                      style={{
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        gap: 5,
+                        backgroundColor: isDark ? '#1E1E1E' : '#FFFFFF',
+                        borderWidth: 1,
+                        borderColor: isDark ? '#27272A' : '#E2E8F0',
+                        borderRadius: 8,
+                        paddingHorizontal: 10,
+                        paddingVertical: 5,
+                      }}
+                    >
                       <Phone size={12} color="#059669" />
                       <Text
                         style={{
-                          fontSize: 12,
+                          fontSize: 11.5,
                           fontWeight: '600',
-                          fontFamily: 'monospace',
+                          fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace',
                           color: isDark ? '#CBD5E1' : '#334155',
                         }}
                       >
@@ -466,9 +574,21 @@ export default function UsersScreen() {
                     </View>
 
                     {item.email ? (
-                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-                        <Mail size={12} color={theme.textSecondary} />
-                        <Text style={{ fontSize: 11, color: theme.textSecondary }}>
+                      <View
+                        style={{
+                          flexDirection: 'row',
+                          alignItems: 'center',
+                          gap: 5,
+                          backgroundColor: isDark ? '#1E1E1E' : '#FFFFFF',
+                          borderWidth: 1,
+                          borderColor: isDark ? '#27272A' : '#E2E8F0',
+                          borderRadius: 8,
+                          paddingHorizontal: 10,
+                          paddingVertical: 5,
+                        }}
+                      >
+                        <Mail size={12} color="#2563EB" />
+                        <Text style={{ fontSize: 11, color: isDark ? '#94A3B8' : '#64748B', fontWeight: '500' }}>
                           {item.email}
                         </Text>
                       </View>
@@ -481,20 +601,15 @@ export default function UsersScreen() {
                       style={{
                         flexDirection: 'row',
                         alignItems: 'center',
-                        gap: 4,
-                        backgroundColor: isDark ? '#1E293B' : '#F8FAFC',
-                        paddingHorizontal: 8,
-                        paddingVertical: 4,
-                        borderRadius: 6,
-                        marginBottom: 8,
+                        gap: 5,
                       }}
                     >
-                      <Tag size={10} color={theme.textSecondary} />
+                      <Tag size={12} color="#64748B" />
                       <Text
-                        style={{ fontSize: 11, color: theme.textSecondary, flex: 1 }}
+                        style={{ fontSize: 12, color: isDark ? '#94A3B8' : '#64748B', flex: 1, fontWeight: '500' }}
                         numberOfLines={1}
                       >
-                        {item.purpose}
+                        Purpose: <Text style={{ fontWeight: '700', color: isDark ? '#F1F5F9' : '#0F172A' }}>{item.purpose}</Text>
                       </Text>
                     </View>
                   ) : null}
@@ -502,9 +617,6 @@ export default function UsersScreen() {
                   {/* Dates & Validity row */}
                   <View
                     style={{
-                      paddingTop: 8,
-                      borderTopWidth: 1,
-                      borderColor: theme.border,
                       flexDirection: 'row',
                       justifyContent: 'space-between',
                       alignItems: 'center',
@@ -512,108 +624,116 @@ export default function UsersScreen() {
                       flexWrap: 'wrap',
                     }}
                   >
-                    <View style={{ flexDirection: 'column', gap: 2 }}>
-                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-                        <Calendar size={11} color={theme.textSecondary} />
-                        <Text style={{ fontSize: 10.5, color: theme.textSecondary }}>
-                          Start: {formatDate(item.startDate || item.createdAt)}
-                        </Text>
-                      </View>
-                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                        <Text
-                          style={{
-                            fontSize: 10.5,
-                            fontWeight: '600',
-                            color: isExpired
-                              ? '#DC2626'
-                              : isExpiringSoon
-                              ? '#D97706'
-                              : theme.textSecondary,
-                          }}
-                        >
-                          Exp: {formatDate(item.expiresAt)}
-                        </Text>
-
-                        {/* Edit Date quick button */}
-                        <TouchableOpacity
-                          onPress={() => handleOpenExtendGuest(item)}
-                          style={{
-                            flexDirection: 'row',
-                            alignItems: 'center',
-                            gap: 3,
-                            paddingHorizontal: 5,
-                            paddingVertical: 2,
-                            borderRadius: 4,
-                            backgroundColor: isDark ? '#064E3B' : '#ECFDF5',
-                            borderWidth: 1,
-                            borderColor: isDark ? '#047857' : '#A7F3D0',
-                          }}
-                        >
-                          <Edit2 size={9} color="#059669" />
-                          <Text style={{ fontSize: 9.5, fontWeight: '700', color: '#059669' }}>
-                            Edit Date
-                          </Text>
-                        </TouchableOpacity>
-                      </View>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                      <Calendar size={12} color="#64748B" />
+                      <Text style={{ fontSize: 11, color: isDark ? '#94A3B8' : '#64748B', fontWeight: '500' }}>
+                        Start: {formatDate(item.startDate || item.createdAt)}
+                      </Text>
                     </View>
 
-                    {/* Action Buttons: Extend, Edit, Delete */}
                     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                      {/* Extend Button */}
-                      <TouchableOpacity
-                        activeOpacity={0.8}
-                        onPress={() => handleOpenExtendGuest(item)}
+                      <Clock size={12} color={isExpired ? '#DC2626' : isExpiringSoon ? '#D97706' : '#64748B'} />
+                      <Text
                         style={{
-                          flexDirection: 'row',
-                          alignItems: 'center',
-                          gap: 4,
-                          paddingHorizontal: 10,
-                          paddingVertical: 6,
-                          borderRadius: 8,
-                          backgroundColor: isDark ? '#064E3B' : '#ECFDF5',
-                          borderWidth: 1,
-                          borderColor: isDark ? '#047857' : '#A7F3D0',
+                          fontSize: 11,
+                          fontWeight: '700',
+                          color: isExpired
+                            ? '#DC2626'
+                            : isExpiringSoon
+                            ? '#D97706'
+                            : (isDark ? '#94A3B8' : '#64748B'),
                         }}
                       >
-                        <Clock size={12} color="#059669" />
-                        <Text style={{ fontSize: 11, fontWeight: '700', color: '#059669' }}>
-                          Extend
-                        </Text>
-                      </TouchableOpacity>
-
-                      {/* Edit Full Profile */}
-                      <TouchableOpacity
-                        activeOpacity={0.8}
-                        onPress={() => handleEditGuest(item)}
-                        style={{
-                          padding: 6,
-                          borderRadius: 8,
-                          backgroundColor: isDark ? '#1E293B' : '#F1F5F9',
-                          borderWidth: 1,
-                          borderColor: theme.border,
-                        }}
-                      >
-                        <Edit2 size={13} color="#64748B" />
-                      </TouchableOpacity>
-
-                      {/* Delete Guest */}
-                      <TouchableOpacity
-                        activeOpacity={0.8}
-                        onPress={() => handleDeleteGuest(item)}
-                        style={{
-                          padding: 6,
-                          borderRadius: 8,
-                          backgroundColor: isDark ? '#450A0A' : '#FEF2F2',
-                          borderWidth: 1,
-                          borderColor: isDark ? '#7F1D1D' : '#FECACA',
-                        }}
-                      >
-                        <Trash2 size={13} color="#DC2626" />
-                      </TouchableOpacity>
+                        Exp: {formatDate(item.expiresAt)}
+                      </Text>
                     </View>
                   </View>
-                </Card>
-              </View>
+                </View>
+
+                {/* Card Action Row */}
+                <View
+                  style={{
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    paddingTop: 10,
+                    borderTopWidth: 1,
+                    borderTopColor: isDark ? '#27272A' : '#F1F5F9',
+                    marginTop: 8,
+                  }}
+                >
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                    <User size={13} color={isDark ? '#94A3B8' : '#64748B'} />
+                    <Text style={{ fontSize: 12, color: isDark ? '#94A3B8' : '#64748B', fontWeight: '500' }}>
+                      Guest Account
+                    </Text>
+                  </View>
+
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                    {/* Extend Button */}
+                    <TouchableOpacity
+                      activeOpacity={0.7}
+                      onPress={() => handleOpenExtendGuest(item)}
+                      style={{
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        gap: 4,
+                        backgroundColor: isDark ? 'rgba(16, 185, 129, 0.16)' : '#ECFDF5',
+                        paddingHorizontal: 12,
+                        paddingVertical: 6,
+                        borderRadius: 10,
+                        borderWidth: 1,
+                        borderColor: isDark ? 'rgba(16, 185, 129, 0.3)' : '#A7F3D0',
+                      }}
+                    >
+                      <Clock size={12} color="#059669" />
+                      <Text style={{ fontSize: 12, fontWeight: '700', color: '#047857' }}>
+                        Extend
+                      </Text>
+                    </TouchableOpacity>
+
+                    {/* Edit Profile */}
+                    <TouchableOpacity
+                      activeOpacity={0.7}
+                      onPress={() => handleEditGuest(item)}
+                      style={{
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        gap: 4,
+                        backgroundColor: isDark ? 'rgba(99, 102, 241, 0.16)' : '#EEF2FF',
+                        paddingHorizontal: 10,
+                        paddingVertical: 6,
+                        borderRadius: 10,
+                        borderWidth: 1,
+                        borderColor: isDark ? 'rgba(99, 102, 241, 0.3)' : '#DBEAFE',
+                      }}
+                    >
+                      <Edit2 size={12} color="#4F46E5" />
+                      <Text style={{ fontSize: 12, fontWeight: '700', color: '#4F46E5' }}>
+                        Edit
+                      </Text>
+                    </TouchableOpacity>
+
+                    {/* Delete Guest */}
+                    <TouchableOpacity
+                      activeOpacity={0.7}
+                      onPress={() => handleDeleteGuest(item)}
+                      style={{
+                        width: 32,
+                        height: 32,
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        borderRadius: 10,
+                        backgroundColor: isDark ? 'rgba(239, 68, 68, 0.15)' : '#FEF2F2',
+                        borderWidth: 1,
+                        borderColor: isDark ? 'rgba(239, 68, 68, 0.3)' : '#FECACA',
+                      }}
+                    >
+                      <Trash2 size={13} color="#EF4444" />
+                    </TouchableOpacity>
+                  </View>
+                </View>
+              </Card>
             );
           }}
           ListEmptyComponent={
@@ -629,7 +749,8 @@ export default function UsersScreen() {
         <FlatList
           data={filteredUserList}
           keyExtractor={(item) => item._id}
-          contentContainerStyle={{ padding: 16, paddingBottom: 60 }}
+          style={{ flex: 1, backgroundColor: isDark ? '#121212' : '#F8FAFC' }}
+          contentContainerStyle={{ padding: 16, paddingBottom: 80 }}
           showsVerticalScrollIndicator={false}
           refreshControl={
             <RefreshControl
@@ -646,131 +767,346 @@ export default function UsersScreen() {
                 ? item.parentUser?.name || item.parentUser?.email
                 : item.parentUser;
 
+            const isAdminRole = item.role === 'Admin';
+            const roleUpper = (item.role || 'User').toUpperCase();
+
+            let roleBg = isDark ? 'rgba(99, 102, 241, 0.2)' : '#EEF2FF';
+            let roleBorder = isDark ? 'rgba(99, 102, 241, 0.35)' : '#C7D2FE';
+            let roleText = isDark ? '#818CF8' : '#4338CA';
+
+            if (isAdminRole) {
+              roleBg = isDark ? 'rgba(239, 68, 68, 0.2)' : '#FEE2E2';
+              roleBorder = isDark ? 'rgba(239, 68, 68, 0.35)' : '#FECACA';
+              roleText = isDark ? '#F87171' : '#BE123C';
+            } else if (isSubuser) {
+              roleBg = isDark ? 'rgba(14, 165, 233, 0.2)' : '#E0F2FE';
+              roleBorder = isDark ? 'rgba(14, 165, 233, 0.35)' : '#BAE6FD';
+              roleText = isDark ? '#38BDF8' : '#0369A1';
+            }
+
             return (
-              <TouchableOpacity
-                activeOpacity={0.75}
-                onPress={() => handleEditItem(item)}
-                style={{ marginBottom: 12 }}
+              <Card
+                className="mb-3"
+                style={{
+                  backgroundColor: isDark ? '#1E1E1E' : '#FFFFFF',
+                  borderRadius: 18,
+                  borderWidth: 1,
+                  borderColor: isDark ? '#2E2E33' : '#E2E8F0',
+                  padding: 16,
+                  marginBottom: 12,
+                  shadowColor: '#000',
+                  shadowOffset: { width: 0, height: 2 },
+                  shadowOpacity: isDark ? 0 : 0.05,
+                  shadowRadius: 8,
+                  elevation: 2,
+                }}
               >
-                <Card style={{ padding: 14 }}>
-                  <View
-                    style={{
-                      flexDirection: 'row',
-                      justifyContent: 'space-between',
-                      alignItems: 'flex-start',
-                      marginBottom: 8,
-                    }}
-                  >
-                    <View style={{ flex: 1, marginRight: 8 }}>
+                {/* Header Row: Squircle Avatar, Name, Monospace ID Pill, Role Badge */}
+                <View
+                  style={{
+                    flexDirection: 'row',
+                    alignItems: 'flex-start',
+                    justifyContent: 'space-between',
+                    marginBottom: 10,
+                  }}
+                >
+                  <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1, marginRight: 8 }}>
+                    {/* 44x44 Squircle Icon */}
+                    <View
+                      style={{
+                        width: 44,
+                        height: 44,
+                        borderRadius: 14,
+                        backgroundColor: isAdminRole
+                          ? (isDark ? 'rgba(239, 68, 68, 0.18)' : '#FFF1F2')
+                          : isSubuser
+                          ? (isDark ? 'rgba(14, 165, 233, 0.18)' : '#E0F2FE')
+                          : (isDark ? 'rgba(99, 102, 241, 0.18)' : '#EEF2FF'),
+                        borderWidth: 1,
+                        borderColor: isAdminRole
+                          ? (isDark ? 'rgba(239, 68, 68, 0.3)' : '#FECDD3')
+                          : isSubuser
+                          ? (isDark ? 'rgba(14, 165, 233, 0.3)' : '#BAE6FD')
+                          : (isDark ? 'rgba(99, 102, 241, 0.3)' : '#DBEAFE'),
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        marginRight: 12,
+                      }}
+                    >
+                      {isAdminRole ? (
+                        <Shield size={20} color="#E11D48" />
+                      ) : (
+                        <User size={20} color={isSubuser ? '#0284C7' : '#4F46E5'} />
+                      )}
+                    </View>
+
+                    <View style={{ flex: 1, justifyContent: 'center' }}>
                       <Text
                         style={{
-                          fontSize: 15,
-                          fontWeight: 'bold',
-                          color: theme.text,
+                          fontSize: 16,
+                          fontWeight: '700',
+                          color: isDark ? '#FFFFFF' : '#0F172A',
+                          letterSpacing: -0.2,
                         }}
+                        numberOfLines={1}
                       >
                         {item.name}
                       </Text>
-                      <Text
-                        style={{
-                          fontSize: 11,
-                          fontFamily: 'monospace',
-                          color: theme.textSecondary,
-                          marginTop: 2,
-                        }}
-                      >
-                        ID: {item.user_id || item._id.substring(item._id.length - 6).toUpperCase()}
-                      </Text>
-                    </View>
 
-                    <View style={{ flexDirection: 'row', gap: 6, alignItems: 'center' }}>
-                      <StatusBadge status={item.role || 'User'} size="sm" />
-                      <Edit2 size={14} color="#94A3B8" />
-                    </View>
-                  </View>
-
-                  {/* Badges Row */}
-                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginVertical: 4 }}>
-                    {item.hasInspectionAccess && (
-                      <View style={[styles.microBadge, { backgroundColor: '#ECFDF5', borderColor: '#A7F3D0' }]}>
-                        <ClipboardCheck size={10} color="#059669" />
-                        <Text style={[styles.microBadgeText, { color: '#047857' }]}>Inspection Access</Text>
-                      </View>
-                    )}
-
-                    {item.canCreateUser && (
-                      <View style={[styles.microBadge, { backgroundColor: '#EEF2FF', borderColor: '#C7D2FE' }]}>
-                        <UserCheck size={10} color="#4F46E5" />
-                        <Text style={[styles.microBadgeText, { color: '#4338CA' }]}>Can Create Subusers</Text>
-                      </View>
-                    )}
-
-                    {isSubuser && parentName && (
-                      <View style={[styles.microBadge, { backgroundColor: '#F8FAFC', borderColor: '#E2E8F0' }]}>
-                        <Text style={[styles.microBadgeText, { color: '#64748B' }]}>
-                          Parent: {parentName}
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 4 }}>
+                        <Text style={{ fontSize: 12, fontWeight: '600', color: isDark ? '#94A3B8' : '#64748B' }}>
+                          ID:
                         </Text>
-                      </View>
-                    )}
-                  </View>
-
-                  {/* Scopes & Contact Row */}
-                  <View
-                    style={{
-                      flexDirection: 'row',
-                      flexWrap: 'wrap',
-                      alignItems: 'center',
-                      justifyContent: 'space-between',
-                      paddingTop: 8,
-                      borderTopWidth: 1,
-                      borderColor: theme.border,
-                      marginTop: 4,
-                      gap: 6,
-                    }}
-                  >
-                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-                      <Mail size={12} color={theme.textSecondary} />
-                      <Text style={{ fontSize: 11, color: theme.textSecondary }}>
-                        {item.email}
-                      </Text>
-                    </View>
-
-                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                      {item.role === 'Admin' ? (
-                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3, backgroundColor: isDark ? '#451A1A' : '#FEE2E2', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 6 }}>
-                          <ShieldAlert size={10} color="#E11D48" />
-                          <Text style={{ fontSize: 10, fontWeight: '700', color: '#E11D48' }}>
-                            All Pages & Scope
+                        <View
+                          style={{
+                            backgroundColor: isDark ? '#27272A' : '#F1F5F9',
+                            paddingHorizontal: 8,
+                            paddingVertical: 2,
+                            borderRadius: 6,
+                            borderWidth: 1,
+                            borderColor: isDark ? '#3F3F46' : '#E2E8F0',
+                          }}
+                        >
+                          <Text
+                            style={{
+                              fontSize: 11.5,
+                              fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace',
+                              fontWeight: '700',
+                              color: isDark ? '#E2E8F0' : '#1E293B',
+                            }}
+                          >
+                            {item.user_id || item._id.substring(item._id.length - 6).toUpperCase()}
                           </Text>
                         </View>
-                      ) : (
-                        <>
-                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3, backgroundColor: isDark ? '#1E1B4B' : '#EEF2FF', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 6 }}>
-                            <LayoutDashboard size={10} color="#4F46E5" />
-                            <Text style={{ fontSize: 10, fontWeight: '700', color: '#4F46E5' }}>
-                              {(item.allowedPages || []).length} Pages
-                            </Text>
-                          </View>
-
-                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3, backgroundColor: isDark ? '#172554' : '#EFF6FF', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 6 }}>
-                            <FolderGit2 size={10} color="#2563EB" />
-                            <Text style={{ fontSize: 10, fontWeight: '700', color: '#2563EB' }}>
-                              {(item.projects || []).length} Proj
-                            </Text>
-                          </View>
-
-                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3, backgroundColor: isDark ? '#064E3B' : '#ECFDF5', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 6 }}>
-                            <Store size={10} color="#059669" />
-                            <Text style={{ fontSize: 10, fontWeight: '700', color: '#059669' }}>
-                              {(item.stores || []).length} Stores
-                            </Text>
-                          </View>
-                        </>
-                      )}
+                      </View>
                     </View>
                   </View>
-                </Card>
-              </TouchableOpacity>
+
+                  {/* Role Badge */}
+                  <View
+                    style={{
+                      backgroundColor: roleBg,
+                      borderWidth: 1,
+                      borderColor: roleBorder,
+                      borderRadius: 6,
+                      paddingHorizontal: 8,
+                      paddingVertical: 2.5,
+                    }}
+                  >
+                    <Text
+                      style={{
+                        fontSize: 10,
+                        fontWeight: '800',
+                        letterSpacing: 0.5,
+                        color: roleText,
+                      }}
+                    >
+                      {roleUpper}
+                    </Text>
+                  </View>
+                </View>
+
+                {/* Contained Middle Specs Box */}
+                <View
+                  style={{
+                    backgroundColor: isDark ? '#18181B' : '#F8FAFC',
+                    borderRadius: 14,
+                    paddingHorizontal: 14,
+                    paddingVertical: 10,
+                    marginVertical: 4,
+                    borderWidth: 1,
+                    borderColor: isDark ? '#27272A' : '#E2E8F0',
+                    gap: 8,
+                  }}
+                >
+                  {(item.hasInspectionAccess || item.canCreateUser || (isSubuser && parentName)) && (
+                    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+                      {item.hasInspectionAccess && (
+                        <View
+                          style={{
+                            flexDirection: 'row',
+                            alignItems: 'center',
+                            gap: 4,
+                            backgroundColor: isDark ? '#1E1E1E' : '#FFFFFF',
+                            borderWidth: 1,
+                            borderColor: isDark ? '#27272A' : '#A7F3D0',
+                            borderRadius: 6,
+                            paddingHorizontal: 8,
+                            paddingVertical: 3,
+                          }}
+                        >
+                          <ClipboardCheck size={11} color="#059669" />
+                          <Text style={{ fontSize: 10.5, fontWeight: '700', color: '#047857' }}>
+                            Inspection Access
+                          </Text>
+                        </View>
+                      )}
+                      {item.canCreateUser && (
+                        <View
+                          style={{
+                            flexDirection: 'row',
+                            alignItems: 'center',
+                            gap: 4,
+                            backgroundColor: isDark ? '#1E1E1E' : '#FFFFFF',
+                            borderWidth: 1,
+                            borderColor: isDark ? '#27272A' : '#C7D2FE',
+                            borderRadius: 6,
+                            paddingHorizontal: 8,
+                            paddingVertical: 3,
+                          }}
+                        >
+                          <UserCheck size={11} color="#4F46E5" />
+                          <Text style={{ fontSize: 10.5, fontWeight: '700', color: '#4338CA' }}>
+                            Can Create Subusers
+                          </Text>
+                        </View>
+                      )}
+                      {isSubuser && parentName && (
+                        <View
+                          style={{
+                            flexDirection: 'row',
+                            alignItems: 'center',
+                            gap: 4,
+                            backgroundColor: isDark ? '#1E1E1E' : '#FFFFFF',
+                            borderWidth: 1,
+                            borderColor: isDark ? '#27272A' : '#E2E8F0',
+                            borderRadius: 6,
+                            paddingHorizontal: 8,
+                            paddingVertical: 3,
+                          }}
+                        >
+                          <Text style={{ fontSize: 10.5, fontWeight: '600', color: isDark ? '#94A3B8' : '#64748B' }}>
+                            Parent: {parentName}
+                          </Text>
+                        </View>
+                      )}
+                    </View>
+                  )}
+
+                  {/* Scopes */}
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                    {item.role === 'Admin' ? (
+                      <View
+                        style={{
+                          flexDirection: 'row',
+                          alignItems: 'center',
+                          gap: 4,
+                          backgroundColor: isDark ? '#1E1E1E' : '#FFFFFF',
+                          borderWidth: 1,
+                          borderColor: isDark ? '#27272A' : '#FECDD3',
+                          paddingHorizontal: 8,
+                          paddingVertical: 3.5,
+                          borderRadius: 6,
+                        }}
+                      >
+                        <ShieldAlert size={11} color="#E11D48" />
+                        <Text style={{ fontSize: 10.5, fontWeight: '700', color: '#E11D48' }}>
+                          All Pages & Scope
+                        </Text>
+                      </View>
+                    ) : (
+                      <>
+                        <View
+                          style={{
+                            flexDirection: 'row',
+                            alignItems: 'center',
+                            gap: 4,
+                            backgroundColor: isDark ? '#1E1E1E' : '#FFFFFF',
+                            borderWidth: 1,
+                            borderColor: isDark ? '#27272A' : '#C7D2FE',
+                            paddingHorizontal: 8,
+                            paddingVertical: 3.5,
+                            borderRadius: 6,
+                          }}
+                        >
+                          <LayoutDashboard size={11} color="#4F46E5" />
+                          <Text style={{ fontSize: 10.5, fontWeight: '700', color: '#4F46E5' }}>
+                            {countSelectablePages(item.allowedPages)} Pages
+                          </Text>
+                        </View>
+                        <View
+                          style={{
+                            flexDirection: 'row',
+                            alignItems: 'center',
+                            gap: 4,
+                            backgroundColor: isDark ? '#1E1E1E' : '#FFFFFF',
+                            borderWidth: 1,
+                            borderColor: isDark ? '#27272A' : '#BFDBFE',
+                            paddingHorizontal: 8,
+                            paddingVertical: 3.5,
+                            borderRadius: 6,
+                          }}
+                        >
+                          <FolderGit2 size={11} color="#2563EB" />
+                          <Text style={{ fontSize: 10.5, fontWeight: '700', color: '#2563EB' }}>
+                            {(item.projects || []).length} Proj
+                          </Text>
+                        </View>
+                        <View
+                          style={{
+                            flexDirection: 'row',
+                            alignItems: 'center',
+                            gap: 4,
+                            backgroundColor: isDark ? '#1E1E1E' : '#FFFFFF',
+                            borderWidth: 1,
+                            borderColor: isDark ? '#27272A' : '#A7F3D0',
+                            paddingHorizontal: 8,
+                            paddingVertical: 3.5,
+                            borderRadius: 6,
+                          }}
+                        >
+                          <Store size={11} color="#059669" />
+                          <Text style={{ fontSize: 10.5, fontWeight: '700', color: '#059669' }}>
+                            {(item.stores || []).length} Stores
+                          </Text>
+                        </View>
+                      </>
+                    )}
+                  </View>
+                </View>
+
+                {/* Bottom Action Row */}
+                <View
+                  style={{
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    paddingTop: 10,
+                    borderTopWidth: 1,
+                    borderTopColor: isDark ? '#27272A' : '#F1F5F9',
+                    marginTop: 8,
+                  }}
+                >
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flex: 1, marginRight: 8 }}>
+                    <Mail size={13} color={isDark ? '#94A3B8' : '#64748B'} />
+                    <Text
+                      style={{ fontSize: 12, color: isDark ? '#94A3B8' : '#64748B', fontWeight: '500' }}
+                      numberOfLines={1}
+                    >
+                      {item.email}
+                    </Text>
+                  </View>
+
+                  <TouchableOpacity
+                    activeOpacity={0.7}
+                    onPress={() => handleEditItem(item)}
+                    style={{
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      gap: 4,
+                      backgroundColor: isDark ? 'rgba(99, 102, 241, 0.16)' : '#EEF2FF',
+                      paddingHorizontal: 12,
+                      paddingVertical: 6,
+                      borderRadius: 10,
+                      borderWidth: 1,
+                      borderColor: isDark ? 'rgba(99, 102, 241, 0.3)' : '#DBEAFE',
+                    }}
+                  >
+                    <Edit2 size={12} color="#4F46E5" />
+                    <Text style={{ fontSize: 12, fontWeight: '700', color: '#4F46E5' }}>Edit</Text>
+                  </TouchableOpacity>
+                </View>
+              </Card>
             );
           }}
           ListEmptyComponent={

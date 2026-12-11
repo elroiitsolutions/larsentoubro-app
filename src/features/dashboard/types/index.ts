@@ -81,7 +81,10 @@ export interface AlertItem {
   message: string;
   toolId?: string;
   toolDbId?: string;
+  project?: any;
+  store?: any;
   date: string;
+  expiresAt?: string;
 }
 
 export interface ActivityItem {
@@ -113,4 +116,5 @@ export interface DashboardFilterParams {
   status?: string;
   startDate?: string;
   endDate?: string;
+  bypassCache?: boolean;
 }

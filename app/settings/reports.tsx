@@ -9,7 +9,7 @@ import {
   Alert,
   StyleSheet,
   ActivityIndicator,
-  Linking,
+  Platform,
 } from 'react-native';
 import {
   Wrench,
@@ -20,7 +20,6 @@ import {
   Users,
   ShieldCheck,
   Share2,
-  Download,
   SlidersHorizontal,
   X,
   RotateCcw,
@@ -31,6 +30,16 @@ import {
   Package,
   MapPin,
   Calendar,
+  FolderGit2,
+  Store,
+  Building,
+  Phone,
+  Mail,
+  QrCode,
+  Tag,
+  ShieldAlert,
+  User,
+  Check,
 } from 'lucide-react-native';
 import { ScreenWrapper } from '@/components/layout/ScreenWrapper';
 import { useAppTheme } from '@/context/ThemeContext';
@@ -50,10 +59,10 @@ import { ProfileRecord } from '@/features/profiles/types';
 import { ReportFilterState, DEFAULT_REPORT_FILTERS } from '@/features/reports/types';
 import { ReportFilterModal } from '@/features/reports/components/ReportFilterModal';
 import {
-  generateAndShareReportPdf,
   ColumnDefinition,
   ReportStatItem,
 } from '@/features/reports/utils/reportPdfGenerator';
+import { shareReportExcel } from '@/features/reports/utils/reportExcelExporter';
 
 type ReportTabKey =
   | 'tools'
@@ -81,22 +90,50 @@ const TABS: TabDefinition[] = [
   { key: 'logins', label: 'Security & Logins', icon: ShieldCheck, color: '#0D9488' },
 ];
 
-const getToolStatusStyle = (status?: string) => {
+const getToolStatusStyle = (status?: string, isDark?: boolean) => {
   switch (status) {
     case 'Available':
-      return { text: '#059669', bg: '#ECFDF5' };
+      return {
+        text: isDark ? '#34D399' : '#15803D',
+        bg: isDark ? 'rgba(16, 185, 129, 0.18)' : '#DCFCE7',
+        border: isDark ? 'rgba(16, 185, 129, 0.35)' : '#BBF7D0',
+      };
     case 'Issued':
-      return { text: '#4F46E5', bg: '#EEF2FF' };
+      return {
+        text: isDark ? '#818CF8' : '#4338CA',
+        bg: isDark ? 'rgba(99, 102, 241, 0.18)' : '#EEF2FF',
+        border: isDark ? 'rgba(99, 102, 241, 0.35)' : '#C7D2FE',
+      };
     case 'Moving':
-      return { text: '#D97706', bg: '#FFFBEB' };
+      return {
+        text: isDark ? '#FBBF24' : '#B45309',
+        bg: isDark ? 'rgba(245, 158, 11, 0.18)' : '#FEF3C7',
+        border: isDark ? 'rgba(245, 158, 11, 0.35)' : '#FDE68A',
+      };
     case 'Repair':
-      return { text: '#EA580C', bg: '#FFF7ED' };
+      return {
+        text: isDark ? '#FB923C' : '#C2410C',
+        bg: isDark ? 'rgba(249, 115, 22, 0.18)' : '#FFEDD5',
+        border: isDark ? 'rgba(249, 115, 22, 0.35)' : '#FED7AA',
+      };
     case 'Missing':
-      return { text: '#DC2626', bg: '#FEF2F2' };
+      return {
+        text: isDark ? '#F87171' : '#BE123C',
+        bg: isDark ? 'rgba(239, 68, 68, 0.18)' : '#FEE2E2',
+        border: isDark ? 'rgba(239, 68, 68, 0.35)' : '#FECACA',
+      };
     case 'Scrapped':
-      return { text: '#6B7280', bg: '#F3F4F6' };
+      return {
+        text: isDark ? '#94A3B8' : '#475569',
+        bg: isDark ? 'rgba(148, 163, 184, 0.18)' : '#F1F5F9',
+        border: isDark ? 'rgba(148, 163, 184, 0.35)' : '#E2E8F0',
+      };
     default:
-      return { text: '#2563EB', bg: '#EFF6FF' };
+      return {
+        text: isDark ? '#60A5FA' : '#1D4ED8',
+        bg: isDark ? 'rgba(59, 130, 246, 0.18)' : '#EFF6FF',
+        border: isDark ? 'rgba(59, 130, 246, 0.35)' : '#BFDBFE',
+      };
   }
 };
 
@@ -763,65 +800,57 @@ export default function ReportsHubScreen() {
               render: (r: any) =>
                 r.loginAt ? new Date(r.loginAt).toLocaleString('en-GB') : '-',
             },
-            { title: 'IP Address', key: 'ipAddress' },
           ] as ColumnDefinition[],
         };
     }
   }, [activeTab, summaryStats, reportData, isDark]);
 
-  const handleSharePdf = async () => {
+  const handleShareExcel = async () => {
     try {
       setExporting(true);
-      await generateAndShareReportPdf({
+      const exportParams: Record<string, string> = {};
+      if (searchQuery.trim()) exportParams.search = searchQuery.trim();
+      if (filters.project && filters.project !== 'All') exportParams.project = filters.project;
+      if (filters.store && filters.store !== 'All') exportParams.store = filters.store;
+      if (filters.vendor && filters.vendor !== 'All') exportParams.vendor = filters.vendor;
+      if (filters.startDate) exportParams.startDate = filters.startDate;
+      if (filters.endDate) exportParams.endDate = filters.endDate;
+
+      if (activeTab === 'tools') {
+        if (filters.toolStatus !== 'All') exportParams.status = filters.toolStatus;
+        if (filters.toolType !== 'All') exportParams.toolType = filters.toolType;
+        if (filters.toolPrinted !== 'All') exportParams.isPrinted = String(filters.toolPrinted === 'Yes');
+      } else if (activeTab === 'challans') {
+        if (filters.challanType !== 'All') exportParams.challanType = filters.challanType;
+        if (filters.challanStatus !== 'All') exportParams.status = filters.challanStatus;
+        if (filters.outstandingOnly) exportParams.isOutstandingOnly = 'true';
+      } else if (activeTab === 'missing') {
+        if (filters.missingStatus !== 'All') exportParams.status = filters.missingStatus;
+      } else if (activeTab === 'inspections') {
+        if (filters.inspectionCompliance !== 'All') exportParams.complianceStatus = filters.inspectionCompliance;
+        if (filters.inspectionResult && filters.inspectionResult !== 'All') exportParams.inspectionResult = filters.inspectionResult;
+        if (filters.lifeExtension !== 'All') exportParams.lifeExtension = filters.lifeExtension;
+      } else if (activeTab === 'scrap') {
+        if (filters.scrapDisposalStatus !== 'All') exportParams.disposalStatus = filters.scrapDisposalStatus;
+        if (filters.scrapDealer !== 'All') exportParams.scrapDealer = filters.scrapDealer;
+      } else if (activeTab === 'subcontractors') {
+        if (filters.complianceTier !== 'All') exportParams.complianceFilter = filters.complianceTier;
+      } else if (activeTab === 'logins') {
+        if (filters.loginRole !== 'All') exportParams.role = filters.loginRole;
+        if (filters.loginStatus !== 'All') exportParams.status = filters.loginStatus;
+      }
+
+      await shareReportExcel({
+        reportType: activeTab,
         title: activeTabConfig.title,
-        subtitle: activeTabConfig.subtitle,
-        stats: activeTabConfig.stats,
-        columns: activeTabConfig.columns,
-        data: reportData,
+        params: exportParams,
+        hasData: reportData.length > 0,
       });
     } catch (err: any) {
-      Alert.alert('Export Error', err?.message || 'Could not export report.');
+      Alert.alert('Export Error', err?.message || 'Could not share Excel report.');
     } finally {
       setExporting(false);
     }
-  };
-
-  const handleDownloadCsv = () => {
-    const exportParams: Record<string, any> = {};
-    if (searchQuery.trim()) exportParams.search = searchQuery.trim();
-    if (filters.project && filters.project !== 'All') exportParams.project = filters.project;
-    if (filters.store && filters.store !== 'All') exportParams.store = filters.store;
-    if (filters.vendor && filters.vendor !== 'All') exportParams.vendor = filters.vendor;
-    if (filters.startDate) exportParams.startDate = filters.startDate;
-    if (filters.endDate) exportParams.endDate = filters.endDate;
-
-    if (activeTab === 'tools') {
-      if (filters.toolStatus !== 'All') exportParams.status = filters.toolStatus;
-      if (filters.toolType !== 'All') exportParams.toolType = filters.toolType;
-      if (filters.toolPrinted !== 'All') exportParams.isPrinted = filters.toolPrinted === 'Yes';
-    } else if (activeTab === 'challans') {
-      if (filters.challanType !== 'All') exportParams.challanType = filters.challanType;
-      if (filters.challanStatus !== 'All') exportParams.status = filters.challanStatus;
-      if (filters.outstandingOnly) exportParams.isOutstandingOnly = 'true';
-    } else if (activeTab === 'missing') {
-      if (filters.missingStatus !== 'All') exportParams.status = filters.missingStatus;
-    } else if (activeTab === 'inspections') {
-      if (filters.inspectionCompliance !== 'All') exportParams.complianceStatus = filters.inspectionCompliance;
-      if (filters.lifeExtension !== 'All') exportParams.lifeExtension = filters.lifeExtension;
-    } else if (activeTab === 'scrap') {
-      if (filters.scrapDisposalStatus !== 'All') exportParams.disposalStatus = filters.scrapDisposalStatus;
-      if (filters.scrapDealer !== 'All') exportParams.scrapDealer = filters.scrapDealer;
-    } else if (activeTab === 'subcontractors') {
-      if (filters.complianceTier !== 'All') exportParams.complianceFilter = filters.complianceTier;
-    } else if (activeTab === 'logins') {
-      if (filters.loginRole !== 'All') exportParams.role = filters.loginRole;
-      if (filters.loginStatus !== 'All') exportParams.status = filters.loginStatus;
-    }
-
-    const url = reportService.getExportUrl(activeTab, 'csv', exportParams);
-    Linking.openURL(url).catch(() => {
-      Alert.alert('Download Error', 'Could not open download link.');
-    });
   };
 
   const activeFilterCount = useMemo(() => {
@@ -1030,11 +1059,17 @@ export default function ReportsHubScreen() {
   return (
     <ScreenWrapper title="Reports & Audit Hub" showBack requiredPage="/reports">
       {/* Horizontal Scrollable Tabs */}
-      <View style={{ borderBottomWidth: 1, borderColor: theme.border }}>
+      <View
+        style={{
+          borderBottomWidth: 1,
+          borderColor: isDark ? '#27272A' : '#E2E8F0',
+          backgroundColor: isDark ? '#121212' : '#F8FAFC',
+        }}
+      >
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
-          contentContainerStyle={{ paddingHorizontal: 12, paddingVertical: 10, gap: 8 }}
+          contentContainerStyle={{ paddingHorizontal: 14, paddingVertical: 10, gap: 8 }}
         >
           {visibleTabs.map((tab) => {
             const isActive = activeTab === tab.key;
@@ -1050,19 +1085,24 @@ export default function ReportsHubScreen() {
                     backgroundColor: isActive
                       ? tab.color
                       : isDark
-                      ? '#1E293B'
-                      : '#F1F5F9',
-                    borderColor: isActive ? tab.color : theme.border,
+                      ? '#1E1E1E'
+                      : '#FFFFFF',
+                    borderColor: isActive
+                      ? tab.color
+                      : isDark
+                      ? '#2E2E33'
+                      : '#E2E8F0',
+                    elevation: isActive ? 2 : 0,
                   },
                 ]}
               >
-                <Icon size={14} color={isActive ? '#FFFFFF' : theme.textSecondary} />
+                <Icon size={14} color={isActive ? '#FFFFFF' : (isDark ? '#94A3B8' : '#64748B')} />
                 <Text
                   style={[
                     styles.tabChipText,
                     {
-                      color: isActive ? '#FFFFFF' : theme.text,
-                      fontWeight: isActive ? '700' : '500',
+                      color: isActive ? '#FFFFFF' : (isDark ? '#E2E8F0' : '#1E293B'),
+                      fontWeight: isActive ? '700' : '600',
                     },
                   ]}
                 >
@@ -1078,9 +1118,10 @@ export default function ReportsHubScreen() {
       <View
         style={{
           paddingHorizontal: 16,
-          paddingVertical: 10,
+          paddingVertical: 12,
+          backgroundColor: isDark ? '#121212' : '#F8FAFC',
           borderBottomWidth: 1,
-          borderColor: theme.border,
+          borderColor: isDark ? '#27272A' : '#E2E8F0',
           gap: 10,
         }}
       >
@@ -1100,16 +1141,16 @@ export default function ReportsHubScreen() {
             style={[
               styles.filterBtn,
               {
-                backgroundColor: activeFilterCount > 0 ? theme.primary : isDark ? '#1E293B' : '#F1F5F9',
-                borderColor: activeFilterCount > 0 ? theme.primary : theme.border,
+                backgroundColor: activeFilterCount > 0 ? '#4F46E5' : (isDark ? '#1E1E1E' : '#FFFFFF'),
+                borderColor: activeFilterCount > 0 ? '#4F46E5' : (isDark ? '#2E2E33' : '#E2E8F0'),
               },
             ]}
           >
-            <SlidersHorizontal size={14} color={activeFilterCount > 0 ? '#FFFFFF' : theme.text} />
+            <SlidersHorizontal size={14} color={activeFilterCount > 0 ? '#FFFFFF' : (isDark ? '#CBD5E1' : '#334155')} />
             <Text
               style={[
                 styles.filterBtnText,
-                { color: activeFilterCount > 0 ? '#FFFFFF' : theme.text },
+                { color: activeFilterCount > 0 ? '#FFFFFF' : (isDark ? '#CBD5E1' : '#334155') },
               ]}
             >
               Filters{activeFilterCount > 0 ? ` (${activeFilterCount})` : ''}
@@ -1117,11 +1158,12 @@ export default function ReportsHubScreen() {
           </TouchableOpacity>
         </View>
 
-        {/* Quick Date Presets Row */}
+        {/* Quick Date Presets & Share Icon Row */}
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-          <Calendar size={12} color={theme.textSecondary} />
+          <Calendar size={13} color={isDark ? '#94A3B8' : '#64748B'} />
           <ScrollView
             horizontal
+            style={{ flex: 1 }}
             showsHorizontalScrollIndicator={false}
             contentContainerStyle={{ gap: 6, paddingVertical: 2 }}
           >
@@ -1141,11 +1183,11 @@ export default function ReportsHubScreen() {
                     styles.quickPresetChip,
                     {
                       backgroundColor: isSelected
-                        ? (isDark ? '#4338CA' : '#EEF2FF')
-                        : (isDark ? '#1E293B' : '#F1F5F9'),
+                        ? (isDark ? 'rgba(99, 102, 241, 0.2)' : '#EEF2FF')
+                        : (isDark ? '#1E1E1E' : '#FFFFFF'),
                       borderColor: isSelected
                         ? (isDark ? '#6366F1' : '#4F46E5')
-                        : theme.border,
+                        : (isDark ? '#2E2E33' : '#E2E8F0'),
                     },
                   ]}
                 >
@@ -1154,8 +1196,8 @@ export default function ReportsHubScreen() {
                       styles.quickPresetText,
                       {
                         color: isSelected
-                          ? (isDark ? '#FFFFFF' : '#4F46E5')
-                          : theme.textSecondary,
+                          ? (isDark ? '#A5B4FC' : '#4F46E5')
+                          : (isDark ? '#94A3B8' : '#64748B'),
                         fontWeight: isSelected ? '700' : '500',
                       },
                     ]}
@@ -1166,6 +1208,29 @@ export default function ReportsHubScreen() {
               );
             })}
           </ScrollView>
+
+          <TouchableOpacity
+            activeOpacity={0.75}
+            onPress={handleShareExcel}
+            disabled={exporting}
+            accessibilityLabel="Share Excel report"
+            style={{
+              width: 34,
+              height: 32,
+              borderRadius: 10,
+              alignItems: 'center',
+              justifyContent: 'center',
+              backgroundColor: isDark ? '#1E1E1E' : '#FFFFFF',
+              borderWidth: 1,
+              borderColor: isDark ? '#2E2E33' : '#E2E8F0',
+            }}
+          >
+            {exporting ? (
+              <ActivityIndicator size="small" color="#4F46E5" />
+            ) : (
+              <Share2 size={15} color="#4F46E5" />
+            )}
+          </TouchableOpacity>
         </View>
 
         {/* Active Filter Badges */}
@@ -1205,55 +1270,21 @@ export default function ReportsHubScreen() {
 
             <TouchableOpacity
               onPress={() => setFilters(DEFAULT_REPORT_FILTERS)}
-              style={[styles.clearAllBtn, { borderColor: theme.border }]}
+              style={[
+                styles.clearAllBtn,
+                {
+                  borderColor: isDark ? '#2E2E33' : '#E2E8F0',
+                  backgroundColor: isDark ? '#1E1E1E' : '#FFFFFF',
+                },
+              ]}
             >
-              <RotateCcw size={10} color={theme.textSecondary} />
-              <Text style={{ fontSize: 10, color: theme.textSecondary, fontWeight: '700' }}>
+              <RotateCcw size={10} color={isDark ? '#94A3B8' : '#64748B'} />
+              <Text style={{ fontSize: 10, color: isDark ? '#94A3B8' : '#64748B', fontWeight: '700' }}>
                 Clear All
               </Text>
             </TouchableOpacity>
           </ScrollView>
         )}
-
-        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-          <Text style={{ fontSize: 12, color: theme.textSecondary, fontWeight: '600' }}>
-            {reportData.length} Records Found
-          </Text>
-
-          <View style={{ flexDirection: 'row', gap: 8 }}>
-            <TouchableOpacity
-              activeOpacity={0.7}
-              onPress={handleDownloadCsv}
-              style={[
-                styles.headerActionBtn,
-                { backgroundColor: isDark ? '#1E293B' : '#F1F5F9' },
-              ]}
-            >
-              <Download size={13} color={theme.text} />
-              <Text style={[styles.headerActionText, { color: theme.text }]}>
-                CSV
-              </Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              activeOpacity={0.7}
-              onPress={handleSharePdf}
-              disabled={exporting}
-              style={[styles.headerActionBtn, { backgroundColor: '#4F46E5' }]}
-            >
-              {exporting ? (
-                <ActivityIndicator size="small" color="#FFFFFF" />
-              ) : (
-                <>
-                  <Share2 size={13} color="#FFFFFF" />
-                  <Text style={[styles.headerActionText, { color: '#FFFFFF' }]}>
-                    Share PDF
-                  </Text>
-                </>
-              )}
-            </TouchableOpacity>
-          </View>
-        </View>
       </View>
 
       {/* KPI Stats Cards Carousel / Bento Grid */}
@@ -1262,15 +1293,15 @@ export default function ReportsHubScreen() {
           style={{
             flexShrink: 0,
             borderBottomWidth: 1,
-            borderColor: theme.border,
-            backgroundColor: isDark ? 'rgba(30, 41, 59, 0.4)' : '#F8FAFC',
+            borderColor: isDark ? '#27272A' : '#E2E8F0',
+            backgroundColor: isDark ? '#121212' : '#F8FAFC',
           }}
         >
           <ScrollView
             horizontal
             showsHorizontalScrollIndicator={false}
             style={{ flexGrow: 0 }}
-            contentContainerStyle={{ paddingHorizontal: 16, paddingVertical: 12, gap: 10 }}
+            contentContainerStyle={{ paddingHorizontal: 16, paddingVertical: 8, gap: 8 }}
           >
             {activeTabConfig.stats.map((s, idx) => {
               const StatIcon = s.icon;
@@ -1280,8 +1311,15 @@ export default function ReportsHubScreen() {
                   style={[
                     styles.statCard,
                     {
-                      backgroundColor: isDark ? '#1E293B' : '#FFFFFF',
-                      borderColor: theme.border,
+                      backgroundColor: isDark ? '#1E1E1E' : '#FFFFFF',
+                      borderColor: isDark ? '#2E2E33' : '#E2E8F0',
+                      borderRadius: 12,
+                      borderWidth: 1,
+                      shadowColor: '#000',
+                      shadowOffset: { width: 0, height: 1 },
+                      shadowOpacity: isDark ? 0 : 0.04,
+                      shadowRadius: 3,
+                      elevation: 1,
                     },
                   ]}
                 >
@@ -1289,13 +1327,13 @@ export default function ReportsHubScreen() {
                     <Text
                       numberOfLines={1}
                       style={{
-                        fontSize: 10,
+                        fontSize: 9,
                         fontWeight: '700',
-                        color: theme.textSecondary,
+                        color: isDark ? '#94A3B8' : '#64748B',
                         textTransform: 'uppercase',
-                        letterSpacing: 0.5,
+                        letterSpacing: 0.3,
                         flex: 1,
-                        marginRight: 6,
+                        marginRight: 4,
                       }}
                     >
                       {s.label}
@@ -1303,24 +1341,24 @@ export default function ReportsHubScreen() {
                     {StatIcon && (
                       <View
                         style={{
-                          width: 26,
-                          height: 26,
-                          borderRadius: 8,
+                          width: 20,
+                          height: 20,
+                          borderRadius: 6,
                           backgroundColor: s.bgColor,
                           alignItems: 'center',
                           justifyContent: 'center',
                         }}
                       >
-                        <StatIcon size={13} color={s.color} />
+                        <StatIcon size={11} color={s.color} />
                       </View>
                     )}
                   </View>
                   <Text
                     style={{
-                      fontSize: 22,
+                      fontSize: 16,
                       fontWeight: '800',
-                      color: s.color || theme.text,
-                      marginTop: 4,
+                      color: s.color || (isDark ? '#FFFFFF' : '#0F172A'),
+                      marginTop: 2,
                     }}
                   >
                     {s.value}
@@ -1329,9 +1367,9 @@ export default function ReportsHubScreen() {
                     <Text
                       numberOfLines={1}
                       style={{
-                        fontSize: 10,
-                        color: theme.textSecondary,
-                        marginTop: 2,
+                        fontSize: 9,
+                        color: isDark ? '#94A3B8' : '#64748B',
+                        marginTop: 1,
                       }}
                     >
                       {s.desc}
@@ -1353,7 +1391,8 @@ export default function ReportsHubScreen() {
         <FlatList
           data={reportData}
           keyExtractor={(item, index) => item._id || String(index)}
-          contentContainerStyle={{ padding: 16, paddingBottom: 60 }}
+          style={{ flex: 1, backgroundColor: isDark ? '#121212' : '#F8FAFC' }}
+          contentContainerStyle={{ padding: 16, paddingBottom: 80 }}
           showsVerticalScrollIndicator={false}
           refreshControl={
             <RefreshControl
@@ -1364,408 +1403,1171 @@ export default function ReportsHubScreen() {
             />
           }
           renderItem={({ item }) => (
-            <Card style={{ marginBottom: 10, padding: 12 }}>
+            <Card
+              className="mb-3"
+              style={{
+                backgroundColor: isDark ? '#1E1E1E' : '#FFFFFF',
+                borderRadius: 18,
+                borderWidth: 1,
+                borderColor: isDark ? '#2E2E33' : '#E2E8F0',
+                padding: 16,
+                marginBottom: 12,
+                shadowColor: '#000',
+                shadowOffset: { width: 0, height: 2 },
+                shadowOpacity: isDark ? 0 : 0.05,
+                shadowRadius: 8,
+                elevation: 2,
+              }}
+            >
               {/* Dynamic Card Content per Tab */}
-              {activeTab === 'tools' && (
-                <View>
-                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-                    <View style={{ flex: 1, marginRight: 8 }}>
-                      <Text style={{ fontSize: 15, fontWeight: '700', color: theme.text }}>
-                        {item.description || item.name || 'Unnamed Equipment'}
-                      </Text>
-                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 3 }}>
-                        <Text style={{ fontSize: 11, fontFamily: 'monospace', fontWeight: '600', color: theme.primary }}>
-                          {item.toolId}
-                        </Text>
-                        {item.toolCode ? (
-                          <Text style={{ fontSize: 11, color: theme.textSecondary }}>
-                            • Code: {item.toolCode}
+              {activeTab === 'tools' && (() => {
+                const badgeStyle = getToolStatusStyle(item.status, isDark);
+                return (
+                  <View>
+                    {/* Header Row: 44x44 Squircle Wrench Avatar, Name, Monospace ID Pill, Status Badge */}
+                    <View style={{ flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: 10 }}>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1, marginRight: 8 }}>
+                        {/* 44x44 Squircle Icon */}
+                        <View
+                          style={{
+                            width: 44,
+                            height: 44,
+                            borderRadius: 14,
+                            backgroundColor: isDark ? 'rgba(99, 102, 241, 0.18)' : '#EEF2FF',
+                            borderWidth: 1,
+                            borderColor: isDark ? 'rgba(99, 102, 241, 0.3)' : '#DBEAFE',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            marginRight: 12,
+                          }}
+                        >
+                          <Wrench size={20} color="#4F46E5" />
+                        </View>
+
+                        <View style={{ flex: 1, justifyContent: 'center' }}>
+                          <Text
+                            style={{
+                              fontSize: 16,
+                              fontWeight: '700',
+                              color: isDark ? '#FFFFFF' : '#0F172A',
+                              letterSpacing: -0.2,
+                            }}
+                            numberOfLines={1}
+                          >
+                            {item.description || item.name || 'Unnamed Equipment'}
                           </Text>
-                        ) : null}
+
+                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 4, flexWrap: 'wrap' }}>
+                            <Text style={{ fontSize: 12, fontWeight: '600', color: isDark ? '#94A3B8' : '#64748B' }}>
+                              ID:
+                            </Text>
+                            <View
+                              style={{
+                                backgroundColor: isDark ? '#27272A' : '#F1F5F9',
+                                paddingHorizontal: 8,
+                                paddingVertical: 2,
+                                borderRadius: 6,
+                                borderWidth: 1,
+                                borderColor: isDark ? '#3F3F46' : '#E2E8F0',
+                              }}
+                            >
+                              <Text
+                                style={{
+                                  fontSize: 11.5,
+                                  fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace',
+                                  fontWeight: '700',
+                                  color: isDark ? '#E2E8F0' : '#1E293B',
+                                }}
+                              >
+                                {item.toolId}
+                              </Text>
+                            </View>
+
+                            {item.toolCode ? (
+                              <Text style={{ fontSize: 11, color: isDark ? '#94A3B8' : '#64748B' }}>
+                                • Code: {item.toolCode}
+                              </Text>
+                            ) : null}
+                          </View>
+                        </View>
+                      </View>
+
+                      {/* Top-Right Badges */}
+                      <View style={{ alignItems: 'flex-end', gap: 4 }}>
+                        <View
+                          style={{
+                            backgroundColor: badgeStyle.bg,
+                            borderWidth: 1,
+                            borderColor: badgeStyle.border,
+                            borderRadius: 6,
+                            paddingHorizontal: 8,
+                            paddingVertical: 2.5,
+                          }}
+                        >
+                          <Text style={{ fontSize: 10, fontWeight: '800', letterSpacing: 0.5, color: badgeStyle.text }}>
+                            {(item.status || 'Active').toUpperCase()}
+                          </Text>
+                        </View>
+
+                        {item.isPrinted && (
+                          <View
+                            style={{
+                              flexDirection: 'row',
+                              alignItems: 'center',
+                              gap: 3,
+                              backgroundColor: isDark ? 'rgba(16, 185, 129, 0.15)' : '#DCFCE7',
+                              borderWidth: 1,
+                              borderColor: isDark ? 'rgba(16, 185, 129, 0.3)' : '#BBF7D0',
+                              borderRadius: 6,
+                              paddingHorizontal: 6,
+                              paddingVertical: 2,
+                            }}
+                          >
+                            <Check size={9} color="#059669" />
+                            <Text style={{ fontSize: 9.5, fontWeight: '700', color: '#059669' }}>Printed</Text>
+                          </View>
+                        )}
                       </View>
                     </View>
-                    {(() => {
-                      const badgeStyle = getToolStatusStyle(item.status);
-                      return (
-                        <View style={[styles.badge, { backgroundColor: badgeStyle.bg }]}>
-                          <Text style={[styles.badgeText, { color: badgeStyle.text }]}>{item.status || 'Active'}</Text>
-                        </View>
-                      );
-                    })()}
-                  </View>
 
-                  <View style={[styles.metaGrid, { marginTop: 10 }]}>
-                    <View style={styles.metaCol}>
-                      <Text style={styles.metaLabel}>Project</Text>
-                      <Text style={[styles.metaVal, { color: theme.text }]} numberOfLines={1}>
-                        {item.project?.name || 'Unassigned'}
-                      </Text>
-                    </View>
-                    <View style={styles.metaCol}>
-                      <Text style={styles.metaLabel}>Store / Hub</Text>
-                      <Text style={[styles.metaVal, { color: theme.text }]} numberOfLines={1}>
-                        {item.currentSite?.name || item.store?.name || '-'}
-                      </Text>
-                    </View>
-                  </View>
-
-                  <View style={[styles.rowMeta, { marginTop: 8 }]}>
-                    <Text style={{ fontSize: 11, color: theme.textSecondary }}>
-                      Category: <Text style={{ fontWeight: '600', color: theme.text }}>{item.toolType || item.category || '-'}</Text>
-                    </Text>
-                    <Text style={{ fontSize: 11, color: theme.textSecondary }}>
-                      Validation: <Text style={{ fontWeight: '600', color: theme.text }}>{item.validation || item.validityPeriod || '-'}</Text>
-                    </Text>
-                  </View>
-                </View>
-              )}
-
-              {activeTab === 'challans' && (
-                <View>
-                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-                    <View style={{ flex: 1, marginRight: 8 }}>
-                      <Text style={{ fontSize: 15, fontWeight: '700', color: theme.text }}>
-                        {item.challanNumber}
-                      </Text>
-                      <Text style={{ fontSize: 12, color: theme.textSecondary, marginTop: 2 }}>
-                        Recipient: <Text style={{ fontWeight: '600', color: theme.text }}>{item.subcontractorName || item.vendor?.name || item.receiverName || '-'}</Text>
-                      </Text>
-                    </View>
+                    {/* Contained Middle Specs Box */}
                     <View
-                      style={[
-                        styles.badge,
-                        {
-                          backgroundColor:
-                            item.challanType === 'Return'
-                              ? '#ECFDF5'
-                              : item.challanType === 'Scrap'
-                              ? '#FEF2F2'
-                              : '#EEF2FF',
-                        },
-                      ]}
+                      style={{
+                        backgroundColor: isDark ? '#18181B' : '#F8FAFC',
+                        borderRadius: 14,
+                        paddingHorizontal: 14,
+                        paddingVertical: 10,
+                        marginVertical: 4,
+                        borderWidth: 1,
+                        borderColor: isDark ? '#27272A' : '#E2E8F0',
+                        gap: 8,
+                      }}
                     >
-                      <Text
-                        style={[
-                          styles.badgeText,
-                          {
-                            color:
-                              item.challanType === 'Return'
-                                ? '#059669'
-                                : item.challanType === 'Scrap'
-                                ? '#DC2626'
-                                : '#2563EB',
-                          },
-                        ]}
-                      >
-                        {item.challanType} {item.challanType === 'Return' ? 'RC' : 'DC'}
-                      </Text>
-                    </View>
-                  </View>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: isDark ? '#1E1E1E' : '#FFFFFF', borderWidth: 1, borderColor: isDark ? '#27272A' : '#DBEAFE', borderRadius: 6, paddingHorizontal: 8, paddingVertical: 3.5 }}>
+                          <FolderGit2 size={11} color="#2563EB" />
+                          <Text style={{ fontSize: 11, fontWeight: '600', color: isDark ? '#E2E8F0' : '#1E293B' }} numberOfLines={1}>
+                            Project: <Text style={{ fontWeight: '700', color: '#2563EB' }}>{item.project?.name || 'Unassigned'}</Text>
+                          </Text>
+                        </View>
 
-                  <View style={[styles.metaGrid, { marginTop: 10 }]}>
-                    <View style={styles.metaCol}>
-                      <Text style={styles.metaLabel}>Project</Text>
-                      <Text style={[styles.metaVal, { color: theme.text }]} numberOfLines={1}>
-                        {item.project?.name || 'Unassigned'}
-                      </Text>
-                    </View>
-                    <View style={styles.metaCol}>
-                      <Text style={styles.metaLabel}>Date</Text>
-                      <Text style={[styles.metaVal, { color: theme.text }]}>
-                        {item.challanDate ? new Date(item.challanDate).toLocaleDateString('en-GB') : '-'}
-                      </Text>
-                    </View>
-                  </View>
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: isDark ? '#1E1E1E' : '#FFFFFF', borderWidth: 1, borderColor: isDark ? '#27272A' : '#A7F3D0', borderRadius: 6, paddingHorizontal: 8, paddingVertical: 3.5 }}>
+                          <Store size={11} color="#059669" />
+                          <Text style={{ fontSize: 11, fontWeight: '600', color: isDark ? '#E2E8F0' : '#1E293B' }} numberOfLines={1}>
+                            Store: <Text style={{ fontWeight: '700', color: '#059669' }}>{item.currentSite?.name || item.store?.name || '-'}</Text>
+                          </Text>
+                        </View>
+                      </View>
 
-                  <View style={[styles.rowMeta, { marginTop: 8 }]}>
-                    <Text style={{ fontSize: 11, color: theme.textSecondary }}>
-                      Items Count: <Text style={{ fontWeight: '700', color: theme.text }}>{item.toolCount || 1}</Text>
-                    </Text>
-                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6 }}>
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                          <Tag size={12} color={isDark ? '#94A3B8' : '#64748B'} />
+                          <Text style={{ fontSize: 11.5, color: isDark ? '#94A3B8' : '#64748B' }}>
+                            Category: <Text style={{ fontWeight: '700', color: isDark ? '#E2E8F0' : '#0F172A' }}>{item.toolType || item.category || '-'}</Text>
+                          </Text>
+                        </View>
+
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                          <Clock size={12} color={isDark ? '#94A3B8' : '#64748B'} />
+                          <Text style={{ fontSize: 11.5, color: isDark ? '#94A3B8' : '#64748B' }}>
+                            Validation: <Text style={{ fontWeight: '700', color: isDark ? '#E2E8F0' : '#0F172A' }}>{item.validation || item.validityPeriod || '-'}</Text>
+                          </Text>
+                        </View>
+                      </View>
+                    </View>
+
+                    {/* Bottom Action Row */}
+                    <View
+                      style={{
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        paddingTop: 10,
+                        borderTopWidth: 1,
+                        borderTopColor: isDark ? '#27272A' : '#F1F5F9',
+                        marginTop: 8,
+                      }}
+                    >
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+                        <QrCode size={13} color={item.isPrinted ? '#059669' : (isDark ? '#94A3B8' : '#64748B')} />
+                        <Text style={{ fontSize: 12, color: isDark ? '#94A3B8' : '#64748B', fontWeight: '500' }}>
+                          {item.isPrinted ? 'Barcoded / QR Printed' : 'QR Not Printed'}
+                        </Text>
+                      </View>
+
                       <View
                         style={{
-                          width: 6,
-                          height: 6,
-                          borderRadius: 3,
-                          backgroundColor: item.status === 'Active' ? '#2563EB' : '#059669',
+                          flexDirection: 'row',
+                          alignItems: 'center',
+                          gap: 4,
+                          backgroundColor: isDark ? 'rgba(99, 102, 241, 0.16)' : '#EEF2FF',
+                          paddingHorizontal: 10,
+                          paddingVertical: 5,
+                          borderRadius: 8,
+                          borderWidth: 1,
+                          borderColor: isDark ? 'rgba(99, 102, 241, 0.3)' : '#DBEAFE',
                         }}
-                      />
-                      <Text style={{ fontSize: 11, fontWeight: '700', color: item.status === 'Active' ? '#2563EB' : '#059669' }}>
-                        {item.status || 'Active'}
-                      </Text>
+                      >
+                        <Text style={{ fontSize: 11, fontWeight: '700', color: '#4F46E5' }}>Tool Record</Text>
+                      </View>
                     </View>
                   </View>
-                </View>
-              )}
+                );
+              })()}
+
+              {activeTab === 'challans' && (() => {
+                const isReturn = item.challanType === 'Return';
+                const isScrap = item.challanType === 'Scrap';
+                const typeColor = isReturn ? '#059669' : isScrap ? '#DC2626' : '#2563EB';
+                const typeBg = isReturn
+                  ? (isDark ? 'rgba(5, 150, 105, 0.18)' : '#ECFDF5')
+                  : isScrap
+                  ? (isDark ? 'rgba(220, 38, 38, 0.18)' : '#FEF2F2')
+                  : (isDark ? 'rgba(37, 99, 235, 0.18)' : '#EEF2FF');
+                const typeBorder = isReturn
+                  ? (isDark ? 'rgba(5, 150, 105, 0.35)' : '#A7F3D0')
+                  : isScrap
+                  ? (isDark ? 'rgba(220, 38, 38, 0.35)' : '#FECACA')
+                  : (isDark ? 'rgba(37, 99, 235, 0.35)' : '#C7D2FE');
+
+                return (
+                  <View>
+                    {/* Header Row */}
+                    <View style={{ flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: 10 }}>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1, marginRight: 8 }}>
+                        <View
+                          style={{
+                            width: 44,
+                            height: 44,
+                            borderRadius: 14,
+                            backgroundColor: typeBg,
+                            borderWidth: 1,
+                            borderColor: typeBorder,
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            marginRight: 12,
+                          }}
+                        >
+                          <Truck size={20} color={typeColor} />
+                        </View>
+
+                        <View style={{ flex: 1, justifyContent: 'center' }}>
+                          <Text
+                            style={{
+                              fontSize: 16,
+                              fontWeight: '700',
+                              color: isDark ? '#FFFFFF' : '#0F172A',
+                              letterSpacing: -0.2,
+                            }}
+                            numberOfLines={1}
+                          >
+                            {item.challanNumber}
+                          </Text>
+
+                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 4 }}>
+                            <Text style={{ fontSize: 12, fontWeight: '600', color: isDark ? '#94A3B8' : '#64748B' }}>
+                              Recipient:
+                            </Text>
+                            <Text
+                              style={{
+                                fontSize: 12,
+                                fontWeight: '700',
+                                color: isDark ? '#E2E8F0' : '#1E293B',
+                              }}
+                              numberOfLines={1}
+                            >
+                              {item.subcontractorName || item.vendor?.name || item.receiverName || 'Vendor / Site'}
+                            </Text>
+                          </View>
+                        </View>
+                      </View>
+
+                      {/* Badge */}
+                      <View
+                        style={{
+                          backgroundColor: typeBg,
+                          borderWidth: 1,
+                          borderColor: typeBorder,
+                          borderRadius: 6,
+                          paddingHorizontal: 8,
+                          paddingVertical: 2.5,
+                        }}
+                      >
+                        <Text style={{ fontSize: 10, fontWeight: '800', letterSpacing: 0.5, color: typeColor }}>
+                          {(item.challanType || 'Delivery').toUpperCase()} {isReturn ? '(RC)' : isScrap ? '(SDC)' : '(DC)'}
+                        </Text>
+                      </View>
+                    </View>
+
+                    {/* Inset Specs Box */}
+                    <View
+                      style={{
+                        backgroundColor: isDark ? '#18181B' : '#F8FAFC',
+                        borderRadius: 14,
+                        paddingHorizontal: 14,
+                        paddingVertical: 10,
+                        marginVertical: 4,
+                        borderWidth: 1,
+                        borderColor: isDark ? '#27272A' : '#E2E8F0',
+                        gap: 8,
+                      }}
+                    >
+                      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6 }}>
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                          <FolderGit2 size={12} color="#2563EB" />
+                          <Text style={{ fontSize: 11.5, color: isDark ? '#94A3B8' : '#64748B' }}>
+                            Project: <Text style={{ fontWeight: '700', color: isDark ? '#E2E8F0' : '#0F172A' }}>{item.project?.name || 'Unassigned'}</Text>
+                          </Text>
+                        </View>
+
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                          <Calendar size={12} color={isDark ? '#94A3B8' : '#64748B'} />
+                          <Text style={{ fontSize: 11.5, color: isDark ? '#94A3B8' : '#64748B' }}>
+                            Date: <Text style={{ fontWeight: '700', color: isDark ? '#E2E8F0' : '#0F172A' }}>{item.challanDate ? new Date(item.challanDate).toLocaleDateString('en-GB') : '-'}</Text>
+                          </Text>
+                        </View>
+                      </View>
+                    </View>
+
+                    {/* Bottom Action Row */}
+                    <View
+                      style={{
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        paddingTop: 10,
+                        borderTopWidth: 1,
+                        borderTopColor: isDark ? '#27272A' : '#F1F5F9',
+                        marginTop: 8,
+                      }}
+                    >
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+                        <Package size={13} color={isDark ? '#94A3B8' : '#64748B'} />
+                        <Text style={{ fontSize: 12, color: isDark ? '#94A3B8' : '#64748B', fontWeight: '500' }}>
+                          {item.toolCount || 1} Items Dispatched
+                        </Text>
+                      </View>
+
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+                        <View
+                          style={{
+                            width: 7,
+                            height: 7,
+                            borderRadius: 3.5,
+                            backgroundColor: item.status === 'Active' ? '#2563EB' : '#059669',
+                          }}
+                        />
+                        <Text
+                          style={{
+                            fontSize: 11,
+                            fontWeight: '700',
+                            color: item.status === 'Active' ? '#2563EB' : '#059669',
+                            textTransform: 'uppercase',
+                          }}
+                        >
+                          {item.status || 'Completed'}
+                        </Text>
+                      </View>
+                    </View>
+                  </View>
+                );
+              })()}
 
               {activeTab === 'missing' && (
                 <View>
-                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-                    <View style={{ flex: 1, marginRight: 8 }}>
-                      <Text style={{ fontSize: 15, fontWeight: '700', color: theme.text }}>
-                        {item.toolIdStr}
-                      </Text>
-                      <Text style={{ fontSize: 12, color: theme.textSecondary, marginTop: 1 }}>
-                        {item.description}
-                      </Text>
-                    </View>
-                    <View style={[styles.badge, { backgroundColor: '#FEE2E2' }]}>
-                      <Text style={[styles.badgeText, { color: '#DC2626' }]}>MISSING</Text>
-                    </View>
-                  </View>
-
-                  <View style={{ backgroundColor: isDark ? '#1E293B' : '#FEF2F2', padding: 8, borderRadius: 8, marginVertical: 8 }}>
-                    <Text style={{ fontSize: 11, color: '#B91C1C' }}>
-                      Loss Remarks: {item.remarks || 'Reported lost during Return Challan processing.'}
-                    </Text>
-                  </View>
-
-                  <View style={[styles.metaGrid, { marginBottom: 6 }]}>
-                    <View style={styles.metaCol}>
-                      <Text style={styles.metaLabel}>Vendor / Custodian</Text>
-                      <Text style={[styles.metaVal, { color: theme.text }]} numberOfLines={1}>
-                        {item.vendorName || item.vendor?.name || '-'}
-                      </Text>
-                    </View>
-                    <View style={styles.metaCol}>
-                      <Text style={styles.metaLabel}>Missing Date</Text>
-                      <Text style={[styles.metaVal, { color: theme.text }]}>
-                        {item.missingDate ? new Date(item.missingDate).toLocaleDateString('en-GB') : '-'}
-                      </Text>
-                    </View>
-                  </View>
-
-                  <View style={styles.rowMeta}>
-                    <Text style={{ fontSize: 11, color: theme.textSecondary }}>
-                      Origin DC: <Text style={{ fontWeight: '600', color: theme.text }}>{item.dcNumber || '-'}</Text>
-                    </Text>
-                    <Text style={{ fontSize: 11, color: theme.textSecondary }}>
-                      Return RC: <Text style={{ fontWeight: '600', color: theme.text }}>{item.rcNumber || '-'}</Text>
-                    </Text>
-                  </View>
-                </View>
-              )}
-
-              {activeTab === 'inspections' && (
-                <View>
-                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-                    <View style={{ flex: 1, marginRight: 8 }}>
-                      <Text style={{ fontSize: 15, fontWeight: '700', color: theme.text }}>
-                        {item.toolId}
-                      </Text>
-                      <Text style={{ fontSize: 12, color: theme.textSecondary, marginTop: 1 }}>
-                        {item.description}
-                      </Text>
-                    </View>
-                    <View
-                      style={[
-                        styles.badge,
-                        {
-                          backgroundColor:
-                            item.complianceBadge === 'Compliant'
-                              ? '#ECFDF5'
-                              : item.complianceBadge === 'Due Soon'
-                              ? '#FFFBEB'
-                              : '#FEF2F2',
-                        },
-                      ]}
-                    >
-                      <Text
-                        style={[
-                          styles.badgeText,
-                          {
-                            color:
-                              item.complianceBadge === 'Compliant'
-                                ? '#047857'
-                                : item.complianceBadge === 'Due Soon'
-                                ? '#B45309'
-                                : '#DC2626',
-                          },
-                        ]}
+                  {/* Header Row */}
+                  <View style={{ flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: 10 }}>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1, marginRight: 8 }}>
+                      <View
+                        style={{
+                          width: 44,
+                          height: 44,
+                          borderRadius: 14,
+                          backgroundColor: isDark ? 'rgba(239, 68, 68, 0.18)' : '#FFF1F2',
+                          borderWidth: 1,
+                          borderColor: isDark ? 'rgba(239, 68, 68, 0.3)' : '#FECDD3',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          marginRight: 12,
+                        }}
                       >
-                        {item.complianceBadge || 'Pass'}
+                        <AlertTriangle size={20} color="#E11D48" />
+                      </View>
+
+                      <View style={{ flex: 1, justifyContent: 'center' }}>
+                        <Text
+                          style={{
+                            fontSize: 16,
+                            fontWeight: '700',
+                            color: isDark ? '#FFFFFF' : '#0F172A',
+                            letterSpacing: -0.2,
+                          }}
+                          numberOfLines={1}
+                        >
+                          {item.description || item.toolIdStr || 'Missing Equipment'}
+                        </Text>
+
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 4 }}>
+                          <Text style={{ fontSize: 12, fontWeight: '600', color: isDark ? '#94A3B8' : '#64748B' }}>
+                            ID:
+                          </Text>
+                          <View
+                            style={{
+                              backgroundColor: isDark ? '#27272A' : '#F1F5F9',
+                              paddingHorizontal: 8,
+                              paddingVertical: 2,
+                              borderRadius: 6,
+                              borderWidth: 1,
+                              borderColor: isDark ? '#3F3F46' : '#E2E8F0',
+                            }}
+                          >
+                            <Text
+                              style={{
+                                fontSize: 11.5,
+                                fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace',
+                                fontWeight: '700',
+                                color: isDark ? '#E2E8F0' : '#1E293B',
+                              }}
+                            >
+                              {item.toolIdStr || item.toolId || '-'}
+                            </Text>
+                          </View>
+                        </View>
+                      </View>
+                    </View>
+
+                    <View
+                      style={{
+                        backgroundColor: isDark ? 'rgba(239, 68, 68, 0.2)' : '#FEE2E2',
+                        borderWidth: 1,
+                        borderColor: isDark ? 'rgba(239, 68, 68, 0.35)' : '#FECACA',
+                        borderRadius: 6,
+                        paddingHorizontal: 8,
+                        paddingVertical: 2.5,
+                      }}
+                    >
+                      <Text style={{ fontSize: 10, fontWeight: '800', letterSpacing: 0.5, color: '#DC2626' }}>
+                        MISSING
                       </Text>
                     </View>
                   </View>
 
-                  <View style={[styles.metaGrid, { marginTop: 10 }]}>
-                    <View style={styles.metaCol}>
-                      <Text style={styles.metaLabel}>Expiry Date</Text>
-                      <Text style={[styles.metaVal, { color: theme.text }]}>
-                        {item.nextInspectionDueDate
-                          ? new Date(item.nextInspectionDueDate).toLocaleDateString('en-GB')
-                          : '-'}
+                  {/* Inset Specs Box */}
+                  <View
+                    style={{
+                      backgroundColor: isDark ? '#18181B' : '#F8FAFC',
+                      borderRadius: 14,
+                      paddingHorizontal: 14,
+                      paddingVertical: 10,
+                      marginVertical: 4,
+                      borderWidth: 1,
+                      borderColor: isDark ? '#27272A' : '#E2E8F0',
+                      gap: 8,
+                    }}
+                  >
+                    <View
+                      style={{
+                        backgroundColor: isDark ? 'rgba(239, 68, 68, 0.12)' : '#FEF2F2',
+                        padding: 9,
+                        borderRadius: 8,
+                        borderWidth: 1,
+                        borderColor: isDark ? 'rgba(239, 68, 68, 0.25)' : '#FECACA',
+                      }}
+                    >
+                      <Text style={{ fontSize: 11.5, color: isDark ? '#FCA5A5' : '#B91C1C', fontWeight: '500' }}>
+                        Remarks: <Text style={{ fontWeight: '700' }}>{item.remarks || 'Reported lost during return processing.'}</Text>
                       </Text>
                     </View>
-                    <View style={styles.metaCol}>
-                      <Text style={styles.metaLabel}>Inspected By</Text>
-                      <Text style={[styles.metaVal, { color: theme.text }]} numberOfLines={1}>
-                        {item.inspectedBy?.name || 'Engineer'}
-                      </Text>
+
+                    <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6 }}>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                        <Users size={12} color="#2563EB" />
+                        <Text style={{ fontSize: 11.5, color: isDark ? '#94A3B8' : '#64748B' }}>
+                          Custodian: <Text style={{ fontWeight: '700', color: isDark ? '#E2E8F0' : '#0F172A' }}>{item.vendorName || item.vendor?.name || '-'}</Text>
+                        </Text>
+                      </View>
+
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                        <Calendar size={12} color={isDark ? '#94A3B8' : '#64748B'} />
+                        <Text style={{ fontSize: 11.5, color: isDark ? '#94A3B8' : '#64748B' }}>
+                          Reported: <Text style={{ fontWeight: '700', color: isDark ? '#E2E8F0' : '#0F172A' }}>{item.missingDate ? new Date(item.missingDate).toLocaleDateString('en-GB') : '-'}</Text>
+                        </Text>
+                      </View>
                     </View>
                   </View>
 
-                  <View style={[styles.rowMeta, { marginTop: 8 }]}>
-                    <Text style={{ fontSize: 11, color: theme.textSecondary }}>
-                      Last Check:{' '}
-                      <Text style={{ fontWeight: '600', color: theme.text }}>
-                        {item.lastInspectionDate
-                          ? new Date(item.lastInspectionDate).toLocaleDateString('en-GB')
-                          : '-'}
-                      </Text>
+                  {/* Bottom Action Row */}
+                  <View
+                    style={{
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      paddingTop: 10,
+                      borderTopWidth: 1,
+                      borderTopColor: isDark ? '#27272A' : '#F1F5F9',
+                      marginTop: 8,
+                    }}
+                  >
+                    <Text style={{ fontSize: 11.5, color: isDark ? '#94A3B8' : '#64748B' }}>
+                      Origin DC: <Text style={{ fontWeight: '700', color: isDark ? '#E2E8F0' : '#1E293B', fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace' }}>{item.dcNumber || '-'}</Text>
                     </Text>
-                    <Text style={{ fontSize: 11, color: theme.textSecondary }}>
-                      Life Extension: <Text style={{ fontWeight: '600', color: '#7C3AED' }}>{item.lifeExtensionYears ? `+${item.lifeExtensionYears} yr` : 'None'}</Text>
+                    <Text style={{ fontSize: 11.5, color: isDark ? '#94A3B8' : '#64748B' }}>
+                      Return RC: <Text style={{ fontWeight: '700', color: isDark ? '#E2E8F0' : '#1E293B', fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace' }}>{item.rcNumber || '-'}</Text>
                     </Text>
                   </View>
                 </View>
               )}
+
+              {activeTab === 'inspections' && (() => {
+                const isCompliant = item.complianceBadge === 'Compliant' || item.status === 'Pass';
+                const isDueSoon = item.complianceBadge === 'Due Soon';
+                const statusColor = isCompliant ? '#047857' : isDueSoon ? '#B45309' : '#DC2626';
+                const statusBg = isCompliant
+                  ? (isDark ? 'rgba(5, 150, 105, 0.18)' : '#ECFDF5')
+                  : isDueSoon
+                  ? (isDark ? 'rgba(217, 119, 6, 0.18)' : '#FFFBEB')
+                  : (isDark ? 'rgba(220, 38, 38, 0.18)' : '#FEF2F2');
+                const statusBorder = isCompliant
+                  ? (isDark ? 'rgba(5, 150, 105, 0.35)' : '#A7F3D0')
+                  : isDueSoon
+                  ? (isDark ? 'rgba(217, 119, 6, 0.35)' : '#FDE68A')
+                  : (isDark ? 'rgba(220, 38, 38, 0.35)' : '#FECACA');
+
+                return (
+                  <View>
+                    {/* Header Row */}
+                    <View style={{ flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: 10 }}>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1, marginRight: 8 }}>
+                        <View
+                          style={{
+                            width: 44,
+                            height: 44,
+                            borderRadius: 14,
+                            backgroundColor: statusBg,
+                            borderWidth: 1,
+                            borderColor: statusBorder,
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            marginRight: 12,
+                          }}
+                        >
+                          <ClipboardCheck size={20} color={statusColor} />
+                        </View>
+
+                        <View style={{ flex: 1, justifyContent: 'center' }}>
+                          <Text
+                            style={{
+                              fontSize: 16,
+                              fontWeight: '700',
+                              color: isDark ? '#FFFFFF' : '#0F172A',
+                              letterSpacing: -0.2,
+                            }}
+                            numberOfLines={1}
+                          >
+                            {item.description || item.toolId || 'Equipment Inspection'}
+                          </Text>
+
+                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 4 }}>
+                            <Text style={{ fontSize: 12, fontWeight: '600', color: isDark ? '#94A3B8' : '#64748B' }}>
+                              ID:
+                            </Text>
+                            <View
+                              style={{
+                                backgroundColor: isDark ? '#27272A' : '#F1F5F9',
+                                paddingHorizontal: 8,
+                                paddingVertical: 2,
+                                borderRadius: 6,
+                                borderWidth: 1,
+                                borderColor: isDark ? '#3F3F46' : '#E2E8F0',
+                              }}
+                            >
+                              <Text
+                                style={{
+                                  fontSize: 11.5,
+                                  fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace',
+                                  fontWeight: '700',
+                                  color: isDark ? '#E2E8F0' : '#1E293B',
+                                }}
+                              >
+                                {item.toolId}
+                              </Text>
+                            </View>
+                          </View>
+                        </View>
+                      </View>
+
+                      <View
+                        style={{
+                          backgroundColor: statusBg,
+                          borderWidth: 1,
+                          borderColor: statusBorder,
+                          borderRadius: 6,
+                          paddingHorizontal: 8,
+                          paddingVertical: 2.5,
+                        }}
+                      >
+                        <Text style={{ fontSize: 10, fontWeight: '800', letterSpacing: 0.5, color: statusColor }}>
+                          {(item.complianceBadge || 'Compliant').toUpperCase()}
+                        </Text>
+                      </View>
+                    </View>
+
+                    {/* Inset Specs Box */}
+                    <View
+                      style={{
+                        backgroundColor: isDark ? '#18181B' : '#F8FAFC',
+                        borderRadius: 14,
+                        paddingHorizontal: 14,
+                        paddingVertical: 10,
+                        marginVertical: 4,
+                        borderWidth: 1,
+                        borderColor: isDark ? '#27272A' : '#E2E8F0',
+                        gap: 8,
+                      }}
+                    >
+                      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6 }}>
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                          <Calendar size={12} color="#DC2626" />
+                          <Text style={{ fontSize: 11.5, color: isDark ? '#94A3B8' : '#64748B' }}>
+                            Expiry Due: <Text style={{ fontWeight: '700', color: isDark ? '#F87171' : '#DC2626' }}>{item.nextInspectionDueDate ? new Date(item.nextInspectionDueDate).toLocaleDateString('en-GB') : '-'}</Text>
+                          </Text>
+                        </View>
+
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                          <User size={12} color="#059669" />
+                          <Text style={{ fontSize: 11.5, color: isDark ? '#94A3B8' : '#64748B' }}>
+                            Inspected By: <Text style={{ fontWeight: '700', color: isDark ? '#E2E8F0' : '#0F172A' }}>{item.inspectedBy?.name || 'Engineer'}</Text>
+                          </Text>
+                        </View>
+                      </View>
+
+                      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6 }}>
+                        <Text style={{ fontSize: 11.5, color: isDark ? '#94A3B8' : '#64748B' }}>
+                          Last Inspection: <Text style={{ fontWeight: '700', color: isDark ? '#E2E8F0' : '#0F172A' }}>{item.lastInspectionDate ? new Date(item.lastInspectionDate).toLocaleDateString('en-GB') : '-'}</Text>
+                        </Text>
+
+                        {item.lifeExtensionYears ? (
+                          <View style={{ backgroundColor: isDark ? 'rgba(124, 58, 237, 0.2)' : '#F5F3FF', borderWidth: 1, borderColor: isDark ? '#7C3AED' : '#DDD6FE', borderRadius: 6, paddingHorizontal: 7, paddingVertical: 2 }}>
+                            <Text style={{ fontSize: 10.5, fontWeight: '700', color: '#7C3AED' }}>+{item.lifeExtensionYears} yr Extension</Text>
+                          </View>
+                        ) : null}
+                      </View>
+                    </View>
+
+                    {/* Bottom Action Row */}
+                    <View
+                      style={{
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        paddingTop: 10,
+                        borderTopWidth: 1,
+                        borderTopColor: isDark ? '#27272A' : '#F1F5F9',
+                        marginTop: 8,
+                      }}
+                    >
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+                        <CheckCircle2 size={13} color={statusColor} />
+                        <Text style={{ fontSize: 12, color: isDark ? '#94A3B8' : '#64748B', fontWeight: '500' }}>
+                          Audit & Compliance Certified
+                        </Text>
+                      </View>
+
+                      <View
+                        style={{
+                          flexDirection: 'row',
+                          alignItems: 'center',
+                          gap: 4,
+                          backgroundColor: statusBg,
+                          paddingHorizontal: 10,
+                          paddingVertical: 5,
+                          borderRadius: 8,
+                          borderWidth: 1,
+                          borderColor: statusBorder,
+                        }}
+                      >
+                        <Text style={{ fontSize: 11, fontWeight: '700', color: statusColor }}>Audited</Text>
+                      </View>
+                    </View>
+                  </View>
+                );
+              })()}
 
               {activeTab === 'scrap' && (
                 <View>
-                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-                    <View style={{ flex: 1, marginRight: 8 }}>
-                      <Text style={{ fontSize: 15, fontWeight: '700', color: theme.text }}>
-                        {item.toolId}
-                      </Text>
-                      <Text style={{ fontSize: 12, color: theme.textSecondary, marginTop: 1 }}>
-                        {item.description}
-                      </Text>
+                  {/* Header Row */}
+                  <View style={{ flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: 10 }}>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1, marginRight: 8 }}>
+                      <View
+                        style={{
+                          width: 44,
+                          height: 44,
+                          borderRadius: 14,
+                          backgroundColor: isDark ? 'rgba(124, 58, 237, 0.18)' : '#F5F3FF',
+                          borderWidth: 1,
+                          borderColor: isDark ? 'rgba(124, 58, 237, 0.3)' : '#DDD6FE',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          marginRight: 12,
+                        }}
+                      >
+                        <Recycle size={20} color="#7C3AED" />
+                      </View>
+
+                      <View style={{ flex: 1, justifyContent: 'center' }}>
+                        <Text
+                          style={{
+                            fontSize: 16,
+                            fontWeight: '700',
+                            color: isDark ? '#FFFFFF' : '#0F172A',
+                            letterSpacing: -0.2,
+                          }}
+                          numberOfLines={1}
+                        >
+                          {item.description || item.toolId || 'Decommissioned Equipment'}
+                        </Text>
+
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 4 }}>
+                          <Text style={{ fontSize: 12, fontWeight: '600', color: isDark ? '#94A3B8' : '#64748B' }}>
+                            ID:
+                          </Text>
+                          <View
+                            style={{
+                              backgroundColor: isDark ? '#27272A' : '#F1F5F9',
+                              paddingHorizontal: 8,
+                              paddingVertical: 2,
+                              borderRadius: 6,
+                              borderWidth: 1,
+                              borderColor: isDark ? '#3F3F46' : '#E2E8F0',
+                            }}
+                          >
+                            <Text
+                              style={{
+                                fontSize: 11.5,
+                                fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace',
+                                fontWeight: '700',
+                                color: isDark ? '#E2E8F0' : '#1E293B',
+                              }}
+                            >
+                              {item.toolId}
+                            </Text>
+                          </View>
+                        </View>
+                      </View>
                     </View>
+
                     <View
-                      style={[
-                        styles.badge,
-                        {
-                          backgroundColor: item.isDisposed ? '#E2E8F0' : '#FEF2F2',
-                        },
-                      ]}
+                      style={{
+                        backgroundColor: item.isDisposed
+                          ? (isDark ? 'rgba(100, 116, 139, 0.2)' : '#F1F5F9')
+                          : (isDark ? 'rgba(239, 68, 68, 0.2)' : '#FEE2E2'),
+                        borderWidth: 1,
+                        borderColor: item.isDisposed
+                          ? (isDark ? 'rgba(100, 116, 139, 0.35)' : '#E2E8F0')
+                          : (isDark ? 'rgba(239, 68, 68, 0.35)' : '#FECACA'),
+                        borderRadius: 6,
+                        paddingHorizontal: 8,
+                        paddingVertical: 2.5,
+                      }}
                     >
                       <Text
-                        style={[
-                          styles.badgeText,
-                          { color: item.isDisposed ? '#475569' : '#DC2626' },
-                        ]}
+                        style={{
+                          fontSize: 10,
+                          fontWeight: '800',
+                          letterSpacing: 0.5,
+                          color: item.isDisposed ? (isDark ? '#CBD5E1' : '#475569') : '#DC2626',
+                        }}
                       >
-                        {item.isDisposed ? 'DISPOSED' : 'PENDING'}
+                        {item.isDisposed ? 'DISPOSED VIA SDC' : 'PENDING DISPOSAL'}
                       </Text>
                     </View>
                   </View>
 
-                  <View style={[styles.metaGrid, { marginTop: 10 }]}>
-                    <View style={styles.metaCol}>
-                      <Text style={styles.metaLabel}>Scrap Reason</Text>
-                      <Text style={[styles.metaVal, { color: theme.text }]} numberOfLines={1}>
-                        {item.scrapReason || '-'}
-                      </Text>
+                  {/* Inset Specs Box */}
+                  <View
+                    style={{
+                      backgroundColor: isDark ? '#18181B' : '#F8FAFC',
+                      borderRadius: 14,
+                      paddingHorizontal: 14,
+                      paddingVertical: 10,
+                      marginVertical: 4,
+                      borderWidth: 1,
+                      borderColor: isDark ? '#27272A' : '#E2E8F0',
+                      gap: 8,
+                    }}
+                  >
+                    <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6 }}>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                        <AlertTriangle size={12} color="#D97706" />
+                        <Text style={{ fontSize: 11.5, color: isDark ? '#94A3B8' : '#64748B' }}>
+                          Reason: <Text style={{ fontWeight: '700', color: isDark ? '#E2E8F0' : '#0F172A' }}>{item.scrapReason || 'Unserviceable'}</Text>
+                        </Text>
+                      </View>
+
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                        <Building size={12} color="#2563EB" />
+                        <Text style={{ fontSize: 11.5, color: isDark ? '#94A3B8' : '#64748B' }}>
+                          Dealer / DC: <Text style={{ fontWeight: '700', color: isDark ? '#E2E8F0' : '#0F172A' }}>{item.scrapDealer?.name || item.disposalChallanNumber || 'Yard'}</Text>
+                        </Text>
+                      </View>
                     </View>
-                    <View style={styles.metaCol}>
-                      <Text style={styles.metaLabel}>Dealer / DC</Text>
-                      <Text style={[styles.metaVal, { color: theme.text }]} numberOfLines={1}>
-                        {item.scrapDealer?.name || item.disposalChallanNumber || '-'}
+
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                      <Calendar size={12} color={isDark ? '#94A3B8' : '#64748B'} />
+                      <Text style={{ fontSize: 11.5, color: isDark ? '#94A3B8' : '#64748B' }}>
+                        Scrapped On: <Text style={{ fontWeight: '700', color: isDark ? '#E2E8F0' : '#0F172A' }}>{item.scrappedAt ? new Date(item.scrappedAt).toLocaleDateString('en-GB') : '-'}</Text>
                       </Text>
                     </View>
                   </View>
 
-                  <View style={[styles.rowMeta, { marginTop: 8 }]}>
-                    <Text style={{ fontSize: 11, color: theme.textSecondary }}>
-                      Scrapped Date:{' '}
-                      <Text style={{ fontWeight: '600', color: theme.text }}>
-                        {item.scrappedAt ? new Date(item.scrappedAt).toLocaleDateString('en-GB') : '-'}
+                  {/* Bottom Action Row */}
+                  <View
+                    style={{
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      paddingTop: 10,
+                      borderTopWidth: 1,
+                      borderTopColor: isDark ? '#27272A' : '#F1F5F9',
+                      marginTop: 8,
+                    }}
+                  >
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+                      <FileText size={13} color={isDark ? '#94A3B8' : '#64748B'} />
+                      <Text style={{ fontSize: 12, color: isDark ? '#94A3B8' : '#64748B', fontWeight: '500' }}>
+                        SDC Scrap Manifest Record
                       </Text>
-                    </Text>
-                    <Text style={{ fontSize: 11, color: theme.textSecondary }}>
-                      Status: <Text style={{ fontWeight: '600', color: item.isDisposed ? '#475569' : '#DC2626' }}>{item.isDisposed ? 'Disposed via SDC' : 'In Yard'}</Text>
-                    </Text>
+                    </View>
+
+                    <View
+                      style={{
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        gap: 4,
+                        backgroundColor: isDark ? 'rgba(124, 58, 237, 0.16)' : '#F5F3FF',
+                        paddingHorizontal: 10,
+                        paddingVertical: 5,
+                        borderRadius: 8,
+                        borderWidth: 1,
+                        borderColor: isDark ? 'rgba(124, 58, 237, 0.3)' : '#DDD6FE',
+                      }}
+                    >
+                      <Text style={{ fontSize: 11, fontWeight: '700', color: '#7C3AED' }}>{item.isDisposed ? 'Disposed via SDC' : 'In Yard'}</Text>
+                    </View>
                   </View>
                 </View>
               )}
 
               {activeTab === 'subcontractors' && (
                 <View>
-                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-                    <View style={{ flex: 1, marginRight: 8 }}>
-                      <Text style={{ fontSize: 15, fontWeight: '700', color: theme.text }}>
-                        {item.name}
-                      </Text>
-                      <Text style={{ fontSize: 11, color: theme.textSecondary, marginTop: 1 }}>
-                        Code: {item.code} • Contact: {item.contactPerson || '-'}
-                      </Text>
-                    </View>
-                    <View style={[styles.badge, { backgroundColor: '#EFF6FF' }]}>
-                      <Text style={[styles.badgeText, { color: '#2563EB' }]}>
-                        {item.returnComplianceRate || 0}% Compliance
-                      </Text>
-                    </View>
-                  </View>
-
-                  <View style={[styles.rowMeta, { marginTop: 10 }]}>
-                    <Text style={{ fontSize: 11, color: theme.textSecondary }}>
-                      Dispatched: <Text style={{ fontWeight: '700', color: theme.text }}>{item.totalDispatched || 0}</Text>
-                    </Text>
-                    <Text style={{ fontSize: 11, color: theme.textSecondary }}>
-                      Returned: <Text style={{ fontWeight: '700', color: '#059669' }}>{item.totalReturned || 0}</Text>
-                    </Text>
-                    <Text style={{ fontSize: 11, color: theme.textSecondary }}>
-                      Holding: <Text style={{ fontWeight: '700', color: '#D97706' }}>{item.holdingCount || 0}</Text>
-                    </Text>
-                    <Text style={{ fontSize: 11, color: theme.textSecondary }}>
-                      Missing: <Text style={{ fontWeight: '700', color: '#DC2626' }}>{item.totalMissing || 0}</Text>
-                    </Text>
-                  </View>
-                </View>
-              )}
-
-              {activeTab === 'logins' && (
-                <View>
-                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-                    <View style={{ flex: 1, marginRight: 8 }}>
-                      <Text style={{ fontSize: 15, fontWeight: '700', color: theme.text }}>
-                        {item.userName}
-                      </Text>
-                      <Text style={{ fontSize: 11, color: theme.textSecondary, marginTop: 1 }}>
-                        {item.userEmail} • Role: {item.role}
-                      </Text>
-                    </View>
-                    <View
-                      style={[
-                        styles.badge,
-                        {
-                          backgroundColor:
-                            item.status === 'Success' || item.status === 'Approved'
-                              ? '#ECFDF5'
-                              : '#FEF2F2',
-                        },
-                      ]}
-                    >
-                      <Text
-                        style={[
-                          styles.badgeText,
-                          {
-                            color:
-                              item.status === 'Success' || item.status === 'Approved'
-                                ? '#047857'
-                                : '#DC2626',
-                          },
-                        ]}
+                  {/* Header Row */}
+                  <View style={{ flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: 10 }}>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1, marginRight: 8 }}>
+                      <View
+                        style={{
+                          width: 44,
+                          height: 44,
+                          borderRadius: 14,
+                          backgroundColor: isDark ? 'rgba(2, 132, 199, 0.18)' : '#F0F9FF',
+                          borderWidth: 1,
+                          borderColor: isDark ? 'rgba(2, 132, 199, 0.3)' : '#BAE6FD',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          marginRight: 12,
+                        }}
                       >
-                        {item.status}
+                        <Building size={20} color="#0284C7" />
+                      </View>
+
+                      <View style={{ flex: 1, justifyContent: 'center' }}>
+                        <Text
+                          style={{
+                            fontSize: 16,
+                            fontWeight: '700',
+                            color: isDark ? '#FFFFFF' : '#0F172A',
+                            letterSpacing: -0.2,
+                          }}
+                          numberOfLines={1}
+                        >
+                          {item.name}
+                        </Text>
+
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 4 }}>
+                          <Text style={{ fontSize: 12, fontWeight: '600', color: isDark ? '#94A3B8' : '#64748B' }}>
+                            Code:
+                          </Text>
+                          <View
+                            style={{
+                              backgroundColor: isDark ? '#27272A' : '#F1F5F9',
+                              paddingHorizontal: 8,
+                              paddingVertical: 2,
+                              borderRadius: 6,
+                              borderWidth: 1,
+                              borderColor: isDark ? '#3F3F46' : '#E2E8F0',
+                            }}
+                          >
+                            <Text
+                              style={{
+                                fontSize: 11.5,
+                                fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace',
+                                fontWeight: '700',
+                                color: isDark ? '#E2E8F0' : '#1E293B',
+                              }}
+                            >
+                              {item.code}
+                            </Text>
+                          </View>
+                        </View>
+                      </View>
+                    </View>
+
+                    <View
+                      style={{
+                        backgroundColor: isDark ? 'rgba(37, 99, 235, 0.2)' : '#EFF6FF',
+                        borderWidth: 1,
+                        borderColor: isDark ? 'rgba(37, 99, 235, 0.35)' : '#BFDBFE',
+                        borderRadius: 6,
+                        paddingHorizontal: 8,
+                        paddingVertical: 2.5,
+                      }}
+                    >
+                      <Text style={{ fontSize: 10, fontWeight: '800', letterSpacing: 0.5, color: '#2563EB' }}>
+                        {item.returnComplianceRate || 0}% COMPLIANCE
                       </Text>
                     </View>
                   </View>
 
-                  <View style={[styles.rowMeta, { marginTop: 8 }]}>
-                    <Text style={{ fontSize: 11, color: theme.textSecondary }}>
-                      Time:{' '}
-                      <Text style={{ fontWeight: '600', color: theme.text }}>
-                        {item.loginAt ? new Date(item.loginAt).toLocaleString('en-GB') : '-'}
+                  {/* Inset Specs Box with 4 Counters */}
+                  <View
+                    style={{
+                      backgroundColor: isDark ? '#18181B' : '#F8FAFC',
+                      borderRadius: 14,
+                      paddingHorizontal: 12,
+                      paddingVertical: 10,
+                      marginVertical: 4,
+                      borderWidth: 1,
+                      borderColor: isDark ? '#27272A' : '#E2E8F0',
+                      gap: 8,
+                    }}
+                  >
+                    <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
+                      <View style={{ flex: 1, backgroundColor: isDark ? '#1E1E1E' : '#FFFFFF', borderWidth: 1, borderColor: isDark ? '#27272A' : '#E2E8F0', borderRadius: 8, padding: 8, alignItems: 'center' }}>
+                        <Text style={{ fontSize: 10, color: isDark ? '#94A3B8' : '#64748B', fontWeight: '600' }}>DISPATCHED</Text>
+                        <Text style={{ fontSize: 15, fontWeight: '800', color: isDark ? '#FFFFFF' : '#0F172A', marginTop: 2 }}>{item.totalDispatched || 0}</Text>
+                      </View>
+
+                      <View style={{ flex: 1, backgroundColor: isDark ? '#1E1E1E' : '#FFFFFF', borderWidth: 1, borderColor: isDark ? '#27272A' : '#BBF7D0', borderRadius: 8, padding: 8, alignItems: 'center' }}>
+                        <Text style={{ fontSize: 10, color: '#059669', fontWeight: '600' }}>RETURNED</Text>
+                        <Text style={{ fontSize: 15, fontWeight: '800', color: '#059669', marginTop: 2 }}>{item.totalReturned || 0}</Text>
+                      </View>
+
+                      <View style={{ flex: 1, backgroundColor: isDark ? '#1E1E1E' : '#FFFFFF', borderWidth: 1, borderColor: isDark ? '#27272A' : '#FDE68A', borderRadius: 8, padding: 8, alignItems: 'center' }}>
+                        <Text style={{ fontSize: 10, color: '#D97706', fontWeight: '600' }}>HOLDING</Text>
+                        <Text style={{ fontSize: 15, fontWeight: '800', color: '#D97706', marginTop: 2 }}>{item.holdingCount || 0}</Text>
+                      </View>
+
+                      <View style={{ flex: 1, backgroundColor: isDark ? '#1E1E1E' : '#FFFFFF', borderWidth: 1, borderColor: isDark ? '#27272A' : '#FECACA', borderRadius: 8, padding: 8, alignItems: 'center' }}>
+                        <Text style={{ fontSize: 10, color: '#DC2626', fontWeight: '600' }}>MISSING</Text>
+                        <Text style={{ fontSize: 15, fontWeight: '800', color: '#DC2626', marginTop: 2 }}>{item.totalMissing || 0}</Text>
+                      </View>
+                    </View>
+
+                    {item.contactPerson ? (
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 2 }}>
+                        <Phone size={11} color={isDark ? '#94A3B8' : '#64748B'} />
+                        <Text style={{ fontSize: 11.5, color: isDark ? '#94A3B8' : '#64748B' }}>
+                          Contact: <Text style={{ fontWeight: '600', color: isDark ? '#CBD5E1' : '#334155' }}>{item.contactPerson}</Text>
+                        </Text>
+                      </View>
+                    ) : null}
+                  </View>
+
+                  {/* Bottom Action Row */}
+                  <View
+                    style={{
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      paddingTop: 10,
+                      borderTopWidth: 1,
+                      borderTopColor: isDark ? '#27272A' : '#F1F5F9',
+                      marginTop: 8,
+                    }}
+                  >
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+                      <Package size={13} color={isDark ? '#94A3B8' : '#64748B'} />
+                      <Text style={{ fontSize: 12, color: isDark ? '#94A3B8' : '#64748B', fontWeight: '500' }}>
+                        Subcontractor Tooling Register
                       </Text>
-                    </Text>
-                    <Text style={{ fontSize: 11, color: theme.textSecondary }}>
-                      IP: <Text style={{ fontFamily: 'monospace', color: theme.text }}>{item.ipAddress || '-'}</Text>
-                    </Text>
+                    </View>
+
+                    <View
+                      style={{
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        gap: 4,
+                        backgroundColor: isDark ? 'rgba(2, 132, 199, 0.16)' : '#F0F9FF',
+                        paddingHorizontal: 10,
+                        paddingVertical: 5,
+                        borderRadius: 8,
+                        borderWidth: 1,
+                        borderColor: isDark ? 'rgba(2, 132, 199, 0.3)' : '#BAE6FD',
+                      }}
+                    >
+                      <Text style={{ fontSize: 11, fontWeight: '700', color: '#0284C7' }}>Verified Custody</Text>
+                    </View>
                   </View>
                 </View>
               )}
+
+              {activeTab === 'logins' && (() => {
+                const isSuccess = item.status === 'Success' || item.status === 'Approved';
+                const statusColor = isSuccess ? '#047857' : '#DC2626';
+                const statusBg = isSuccess
+                  ? (isDark ? 'rgba(5, 150, 105, 0.18)' : '#ECFDF5')
+                  : (isDark ? 'rgba(220, 38, 38, 0.18)' : '#FEF2F2');
+                const statusBorder = isSuccess
+                  ? (isDark ? 'rgba(5, 150, 105, 0.35)' : '#A7F3D0')
+                  : (isDark ? 'rgba(220, 38, 38, 0.35)' : '#FECACA');
+
+                return (
+                  <View>
+                    {/* Header Row */}
+                    <View style={{ flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: 10 }}>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1, marginRight: 8 }}>
+                        <View
+                          style={{
+                            width: 44,
+                            height: 44,
+                            borderRadius: 14,
+                            backgroundColor: isDark ? 'rgba(13, 148, 136, 0.18)' : '#F0FDFA',
+                            borderWidth: 1,
+                            borderColor: isDark ? 'rgba(13, 148, 136, 0.3)' : '#99F6E4',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            marginRight: 12,
+                          }}
+                        >
+                          <ShieldCheck size={20} color="#0D9488" />
+                        </View>
+
+                        <View style={{ flex: 1, justifyContent: 'center' }}>
+                          <Text
+                            style={{
+                              fontSize: 16,
+                              fontWeight: '700',
+                              color: isDark ? '#FFFFFF' : '#0F172A',
+                              letterSpacing: -0.2,
+                            }}
+                            numberOfLines={1}
+                          >
+                            {item.userName || 'System User'}
+                          </Text>
+
+                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 4 }}>
+                            <Text style={{ fontSize: 12, fontWeight: '600', color: isDark ? '#94A3B8' : '#64748B' }}>
+                              Role:
+                            </Text>
+                            <View
+                              style={{
+                                backgroundColor: isDark ? '#27272A' : '#F1F5F9',
+                                paddingHorizontal: 8,
+                                paddingVertical: 2,
+                                borderRadius: 6,
+                                borderWidth: 1,
+                                borderColor: isDark ? '#3F3F46' : '#E2E8F0',
+                              }}
+                            >
+                              <Text
+                                style={{
+                                  fontSize: 11.5,
+                                  fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace',
+                                  fontWeight: '700',
+                                  color: isDark ? '#E2E8F0' : '#1E293B',
+                                }}
+                              >
+                                {(item.role || 'User').toUpperCase()}
+                              </Text>
+                            </View>
+                          </View>
+                        </View>
+                      </View>
+
+                      <View
+                        style={{
+                          backgroundColor: statusBg,
+                          borderWidth: 1,
+                          borderColor: statusBorder,
+                          borderRadius: 6,
+                          paddingHorizontal: 8,
+                          paddingVertical: 2.5,
+                        }}
+                      >
+                        <Text style={{ fontSize: 10, fontWeight: '800', letterSpacing: 0.5, color: statusColor }}>
+                          {(item.status || 'Success').toUpperCase()}
+                        </Text>
+                      </View>
+                    </View>
+
+                    {/* Inset Specs Box */}
+                    <View
+                      style={{
+                        backgroundColor: isDark ? '#18181B' : '#F8FAFC',
+                        borderRadius: 14,
+                        paddingHorizontal: 14,
+                        paddingVertical: 10,
+                        marginVertical: 4,
+                        borderWidth: 1,
+                        borderColor: isDark ? '#27272A' : '#E2E8F0',
+                        gap: 8,
+                      }}
+                    >
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                        <Mail size={12} color="#2563EB" />
+                        <Text style={{ fontSize: 11.5, color: isDark ? '#94A3B8' : '#64748B' }}>
+                          Email: <Text style={{ fontWeight: '600', color: isDark ? '#E2E8F0' : '#0F172A' }}>{item.userEmail || '-'}</Text>
+                        </Text>
+                      </View>
+                    </View>
+
+                    {/* Bottom Action Row */}
+                    <View
+                      style={{
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        paddingTop: 10,
+                        borderTopWidth: 1,
+                        borderTopColor: isDark ? '#27272A' : '#F1F5F9',
+                        marginTop: 8,
+                      }}
+                    >
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+                        <Clock size={13} color={isDark ? '#94A3B8' : '#64748B'} />
+                        <Text style={{ fontSize: 12, color: isDark ? '#94A3B8' : '#64748B', fontWeight: '500' }}>
+                          {item.loginAt ? new Date(item.loginAt).toLocaleString('en-GB') : '-'}
+                        </Text>
+                      </View>
+
+                      <View
+                        style={{
+                          flexDirection: 'row',
+                          alignItems: 'center',
+                          gap: 4,
+                          backgroundColor: statusBg,
+                          paddingHorizontal: 10,
+                          paddingVertical: 5,
+                          borderRadius: 8,
+                          borderWidth: 1,
+                          borderColor: statusBorder,
+                        }}
+                      >
+                        <Text style={{ fontSize: 11, fontWeight: '700', color: statusColor }}>Security Log</Text>
+                      </View>
+                    </View>
+                  </View>
+                );
+              })()}
             </Card>
           )}
           ListEmptyComponent={
@@ -1851,22 +2653,10 @@ const styles = StyleSheet.create({
     borderRadius: 8,
     borderWidth: 1,
   },
-  headerActionBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 8,
-  },
-  headerActionText: {
-    fontSize: 11,
-    fontWeight: '700',
-  },
   statCard: {
-    width: 145,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
+    width: 114,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
     borderRadius: 12,
     borderWidth: 1,
     justifyContent: 'space-between',

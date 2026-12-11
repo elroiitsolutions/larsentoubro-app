@@ -1,4 +1,5 @@
 import api from "@/services/api";
+import { ENV } from "@/config/environment";
 import {
   ProfileRecord,
   ProfileType,
@@ -52,6 +53,36 @@ export const profileService = {
   deleteProfile: async (id: string): Promise<ProfileMutationResponse> => {
     const response = await api.delete<ProfileMutationResponse>(`/api/profiles/${id}`);
     return response.data;
+  },
+
+  uploadDocument: async (
+    profileId: string,
+    formData: FormData,
+    profileType?: ProfileType | string
+  ): Promise<ProfileMutationResponse> => {
+    const url = profileType
+      ? `/api/profiles/${profileId}/documents?profileType=${encodeURIComponent(profileType)}`
+      : `/api/profiles/${profileId}/documents`;
+    const response = await api.post<ProfileMutationResponse>(url, formData, {
+      headers: {
+        "Content-Type": "multipart/form-data",
+      },
+    });
+    return response.data;
+  },
+
+  deleteDocument: async (
+    profileId: string,
+    docId: string
+  ): Promise<ProfileMutationResponse> => {
+    const response = await api.delete<ProfileMutationResponse>(
+      `/api/profiles/${profileId}/documents/${docId}`
+    );
+    return response.data;
+  },
+
+  getDocumentDownloadUrl: (filename: string): string => {
+    return `${ENV.API_BASE_URL}/api/profiles/documents/file/${encodeURIComponent(filename)}`;
   },
 };
 

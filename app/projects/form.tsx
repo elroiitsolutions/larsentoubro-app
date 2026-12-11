@@ -148,8 +148,8 @@ export default function ProjectFormScreen() {
     for (const field of fields) {
       const isRequired = Boolean(
         field.required ||
-          (Array.isArray(field.validations) &&
-            field.validations.some((v: any) => v.type === "required"))
+        (Array.isArray(field.validations) &&
+          field.validations.some((v: any) => v.type === "required"))
       );
       const val = values[field.name];
       if (
@@ -210,11 +210,14 @@ export default function ProjectFormScreen() {
       subtitle={
         isEditing
           ? `Project #${projectCode} • ${projectName}`
-          : formDef?.description || "Dynamic Form Management Schema"
+          : "Create and configure enterprise project"
       }
       showBackButton={true}
       requiredPage="/projects"
       scrollable={true}
+      contentContainerStyle={{
+        backgroundColor: isDark ? "#121212" : "#F8FAFC",
+      }}
       refreshControl={
         <RefreshControl
           refreshing={refreshing}
@@ -235,22 +238,11 @@ export default function ProjectFormScreen() {
               marginTop: 12,
             }}
           >
-            Loading form schema from Form Management...
+            Loading form schema...
           </Text>
         </View>
       ) : (
         <View style={{ paddingBottom: 40 }}>
-          {/* Form Schema Info Header */}
-          <View
-            style={{
-              flexDirection: "row",
-              alignItems: "center",
-              justifyContent: "space-between",
-              marginBottom: 10,
-              paddingHorizontal: 4,
-            }}
-          >
-          </View>
           {/* DYNAMIC FORM FIELDS (Rendered directly from Form Management schema) */}
           <DynamicFormRenderer
             fields={fields}

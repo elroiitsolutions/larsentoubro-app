@@ -243,18 +243,24 @@ export const DynamicFormRenderer: React.FC<DynamicFormRendererProps> = ({
   const containerStyle = cardStyle
     ? {
         backgroundColor: isDark ? "#1E1E1E" : "#FFFFFF",
-        borderRadius: 16,
+        borderRadius: 18,
         borderWidth: 1,
         borderColor: isDark ? "#2E2E33" : "#E2E8F0",
-        padding: 16,
-        marginBottom: 14,
+        padding: 18,
+        marginBottom: 16,
         ...Platform.select({
-          web: {
-            boxShadow: isDark
-              ? "0 4px 12px rgba(0,0,0,0.2)"
-              : "0 2px 8px rgba(15,23,42,0.04)",
+          ios: {
+            shadowColor: "#000",
+            shadowOffset: { width: 0, height: 2 },
+            shadowOpacity: isDark ? 0 : 0.05,
+            shadowRadius: 8,
           },
-          default: { elevation: 2 },
+          android: {
+            elevation: 2,
+          },
+          default: {
+            boxShadow: "0 2px 8px rgba(0, 0, 0, 0.04)",
+          },
         }),
       }
     : {};

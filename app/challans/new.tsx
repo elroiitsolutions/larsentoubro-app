@@ -388,6 +388,7 @@ export default function NewChallanScreen() {
     >
       <ScrollView
         ref={scrollViewRef}
+        style={{ flex: 1, backgroundColor: isDark ? "#121212" : "#F8FAFC" }}
         contentContainerStyle={{ padding: 16, paddingBottom: 60 }}
         showsVerticalScrollIndicator={false}
       >

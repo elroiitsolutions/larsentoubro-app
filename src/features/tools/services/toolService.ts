@@ -347,6 +347,14 @@ export const toolService = {
     });
     return response.data;
   },
+
+  /**
+   * List tools that are expired or expiring within 3 months for notification alerts.
+   */
+  getExpiringNotifications: async (): Promise<{ success: boolean; data: any[] }> => {
+    const response = await api.get<{ success: boolean; data: any[] }>("/api/tools/expiring-notifications");
+    return response.data;
+  },
 };
 
 export default toolService;

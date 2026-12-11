@@ -14,12 +14,11 @@ export const Card: React.FC<CardProps> = ({
 }) => {
   return (
     <View
-      className={`bg-white dark:bg-[#1E1E1E] border border-slate-100 dark:border-[#2E2E33] rounded-2xl p-4 shadow-sm ${className}`}
+      className={`bg-white dark:bg-[#1E1E1E] border border-slate-200 dark:border-[#2E2E33] rounded-[18px] p-4 shadow-sm ${className}`}
       style={style}
       {...props}
     >
       {children}
     </View>
-
   );
 };

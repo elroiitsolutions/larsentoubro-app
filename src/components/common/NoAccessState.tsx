@@ -11,7 +11,6 @@ interface NoAccessStateProps {
 }
 
 export const NoAccessState: React.FC<NoAccessStateProps> = ({
-  requiredPermission,
   customMessage,
 }) => {
   const router = useRouter();
@@ -87,30 +86,6 @@ export const NoAccessState: React.FC<NoAccessStateProps> = ({
         {customMessage ||
           "You do not have permission to view or interact with this section. This restriction is enforced by L&T RBAC platform security. Please contact your system Administrator if you require access."}
       </Text>
-
-      {requiredPermission && (
-        <View
-          style={{
-            backgroundColor: isDark ? "#262626" : "#F1F5F9",
-            paddingHorizontal: 12,
-            paddingVertical: 6,
-            borderRadius: 8,
-            borderWidth: 1,
-            borderColor: isDark ? "#2E2E33" : "#E2E8F0",
-            marginBottom: 24,
-          }}
-        >
-          <Text
-            style={{
-              fontSize: 11,
-              fontFamily: "monospace",
-              color: isDark ? "#94A3B8" : "#475569",
-            }}
-          >
-            Required Privilege: {requiredPermission}
-          </Text>
-        </View>
-      )}
 
       <TouchableOpacity
         activeOpacity={0.8}

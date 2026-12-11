@@ -6,6 +6,7 @@ import {
   Switch,
   Alert,
   TextInput,
+  Platform,
 } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { ScreenWrapper } from "@/components/layout/ScreenWrapper";
@@ -22,7 +23,7 @@ const FIELD_TYPES = ["text", "number", "textarea", "select", "date"];
 export default function AddFieldScreen() {
   const { slug } = useLocalSearchParams<{ slug: string }>();
   const router = useRouter();
-  const { theme } = useAppTheme();
+  const { theme, isDark } = useAppTheme();
 
   const [label, setLabel] = useState("");
   const [name, setName] = useState("");
@@ -152,18 +153,36 @@ export default function AddFieldScreen() {
   return (
     <ScreenWrapper
       title="Add Dynamic Field"
-      subtitle={`Adding field to /${slug}`}
+      subtitle="Configure Input Field & Constraints"
       showBackButton={true}
+      requiredPage="/settings"
       scrollable={true}
+      contentContainerStyle={{
+        backgroundColor: isDark ? "#121212" : "#F8FAFC",
+      }}
     >
       <View
         style={{
-          backgroundColor: theme.card,
-          borderRadius: 16,
+          backgroundColor: isDark ? "#1E1E1E" : "#FFFFFF",
+          borderRadius: 18,
           borderWidth: 1,
-          borderColor: theme.cardBorder,
-          padding: 16,
+          borderColor: isDark ? "#2E2E33" : "#E2E8F0",
+          padding: 18,
           marginBottom: 16,
+          ...Platform.select({
+            ios: {
+              shadowColor: "#000",
+              shadowOffset: { width: 0, height: 2 },
+              shadowOpacity: isDark ? 0 : 0.05,
+              shadowRadius: 8,
+            },
+            android: {
+              elevation: 2,
+            },
+            default: {
+              boxShadow: "0 2px 8px rgba(0, 0, 0, 0.04)",
+            },
+          }),
         }}
       >
         <Input
@@ -194,7 +213,7 @@ export default function AddFieldScreen() {
               fontWeight: "700",
               textTransform: "uppercase",
               letterSpacing: 0.8,
-              color: theme.textSecondary,
+              color: isDark ? "#94A3B8" : "#64748B",
               marginBottom: 8,
             }}
           >
@@ -212,16 +231,24 @@ export default function AddFieldScreen() {
                     paddingHorizontal: 14,
                     paddingVertical: 8,
                     borderRadius: 12,
-                    backgroundColor: isSelected ? theme.primary : theme.isDark ? "#1E293B" : "#F1F5F9",
+                    backgroundColor: isSelected
+                      ? theme.primary
+                      : isDark
+                      ? "#27272A"
+                      : "#F1F5F9",
                     borderWidth: 1,
-                    borderColor: isSelected ? theme.primary : theme.border,
+                    borderColor: isSelected
+                      ? theme.primary
+                      : isDark
+                      ? "#3F3F46"
+                      : "#E2E8F0",
                   }}
                 >
                   <Text
                     style={{
                       fontSize: 12,
                       fontWeight: "700",
-                      color: isSelected ? "#FFFFFF" : theme.text,
+                      color: isSelected ? "#FFFFFF" : isDark ? "#E2E8F0" : theme.text,
                       textTransform: "capitalize",
                     }}
                   >
@@ -240,9 +267,9 @@ export default function AddFieldScreen() {
               marginBottom: 18,
               padding: 14,
               borderRadius: 14,
-              backgroundColor: theme.isDark ? "#0F172A" : "#F8FAFC",
+              backgroundColor: isDark ? "#18181B" : "#F8FAFC",
               borderWidth: 1,
-              borderColor: theme.border,
+              borderColor: isDark ? "#27272A" : "#E2E8F0",
             }}
           >
             <View

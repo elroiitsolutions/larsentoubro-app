@@ -21,6 +21,7 @@ interface InlineCalendarPickerProps {
   highlightDate?: string; // 'YYYY-MM-DD', e.g. current expiry
   onClose?: () => void;
   title?: string;
+  accentColor?: string;
 }
 
 const MONTH_NAMES = [
@@ -47,6 +48,7 @@ export const InlineCalendarPicker: React.FC<InlineCalendarPickerProps> = ({
   highlightDate,
   onClose,
   title,
+  accentColor = '#059669',
 }) => {
   const { isDark } = useAppTheme();
 
@@ -161,7 +163,7 @@ export const InlineCalendarPicker: React.FC<InlineCalendarPickerProps> = ({
           }}
         >
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-            <CalendarIcon size={14} color="#059669" />
+            <CalendarIcon size={14} color={accentColor} />
             <Text
               style={{
                 fontSize: 12,
@@ -179,7 +181,7 @@ export const InlineCalendarPicker: React.FC<InlineCalendarPickerProps> = ({
               onPress={onClose}
               hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
             >
-              <Text style={{ fontSize: 11, fontWeight: '600', color: '#059669' }}>
+              <Text style={{ fontSize: 11, fontWeight: '600', color: accentColor }}>
                 Done
               </Text>
             </TouchableOpacity>
@@ -314,14 +316,14 @@ export const InlineCalendarPicker: React.FC<InlineCalendarPickerProps> = ({
                   alignItems: 'center',
                   justifyContent: 'center',
                   backgroundColor: isSelected
-                    ? '#059669'
+                    ? accentColor
                     : isHighlight
                     ? isDark
                       ? '#1E3A8A'
                       : '#DBEAFE'
                     : 'transparent',
                   borderWidth: isToday && !isSelected ? 1.5 : 0,
-                  borderColor: '#059669',
+                  borderColor: accentColor,
                   opacity: isDisabled ? 0.3 : 1,
                 }}
               >
@@ -396,7 +398,7 @@ export const InlineCalendarPicker: React.FC<InlineCalendarPickerProps> = ({
               paddingVertical: 4,
               paddingHorizontal: 12,
               borderRadius: 6,
-              backgroundColor: '#059669',
+              backgroundColor: accentColor,
             }}
           >
             <Check size={12} color="#FFFFFF" />

@@ -9,7 +9,7 @@ import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { useAuthStore } from "@/features/auth/store/authStore";
 
 import { ThemeContextProvider, useAppTheme } from "@/context/ThemeContext";
-import { SidebarDrawer } from "@/components/sidebar/SidebarDrawer";
+import { BottomNavigationBar } from "@/components/navigation/BottomNavigationBar";
 import { Toast } from "@/components/ui/Toast";
 
 function InnerRootLayout() {
@@ -56,8 +56,8 @@ function InnerRootLayout() {
           <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
           <Stack.Screen name="stores/[id]" options={{ headerShown: false }} />
         </Stack>
-        {/* Global Slide-Out Sidebar Drawer */}
-        <SidebarDrawer />
+        {/* Global Fixed 5-Button Bottom Navigation Bar */}
+        <BottomNavigationBar />
         {/* Global Non-Blocking Toast Notifications */}
         <Toast />
       </SafeAreaProvider>

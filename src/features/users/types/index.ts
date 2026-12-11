@@ -1,14 +1,28 @@
+export interface UserDocument {
+  _id?: string;
+  title: string;
+  documentType: string;
+  fileName: string;
+  originalName: string;
+  fileUrl: string;
+  fileType?: string;
+  fileSize?: number;
+  uploadedAt?: string;
+  uploadedBy?: string;
+}
+
 export interface UserRecord {
   _id: string;
   name: string;
   email: string;
   phonenumber?: string;
   phone?: string;
-  role: 'Admin' | 'User' | 'Vendor' | 'Guest' | string;
+  role: 'Admin' | 'User' | 'Subuser' | 'Vendor' | 'Guest' | string;
   user_id?: string;
   allowedPages?: string[];
   projects?: any[];
   stores?: any[];
+  documents?: UserDocument[];
   parentUser?: any;
   canCreateUser?: boolean;
   hasInspectionAccess?: boolean;

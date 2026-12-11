@@ -202,7 +202,7 @@ export default function LayoutConfigScreen() {
       title={title}
       subtitle={subtitle}
       showBack
-      adminOnly
+      requiredPage="/settings"
       scrollable
       contentContainerStyle={{ paddingBottom: 100 }}
       refreshControl={

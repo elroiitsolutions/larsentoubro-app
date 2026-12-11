@@ -7,6 +7,7 @@ import {
   Alert,
   RefreshControl,
   TextInput,
+  Platform,
 } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import {
@@ -65,7 +66,7 @@ export const isPermanentRequiredField = (field: any): boolean => {
 export default function FormDetailScreen() {
   const { slug } = useLocalSearchParams<{ slug: string }>();
   const router = useRouter();
-  const { theme } = useAppTheme();
+  const { theme, isDark } = useAppTheme();
 
   const [formDef, setFormDef] = useState<FormDefinition | null>(null);
   const [loading, setLoading] = useState(true);
@@ -300,10 +301,13 @@ export default function FormDetailScreen() {
   return (
     <ScreenWrapper
       title={title}
-      subtitle={`/${slug} Schema Configuration`}
+      subtitle="Enterprise Dynamic Schema Configuration"
       showBackButton={true}
-      adminOnly={true}
+      requiredPage="/settings"
       scrollable={true}
+      contentContainerStyle={{
+        backgroundColor: isDark ? "#121212" : "#F8FAFC",
+      }}
       refreshControl={
         <RefreshControl
           refreshing={refreshing}
@@ -311,26 +315,6 @@ export default function FormDetailScreen() {
           colors={[theme.primary]}
           tintColor={theme.primary}
         />
-      }
-      headerRight={
-        <TouchableOpacity
-          activeOpacity={0.7}
-          onPress={() => router.push(`/settings/forms/${slug}/add-field` as any)}
-          style={{
-            flexDirection: "row",
-            alignItems: "center",
-            gap: 4,
-            backgroundColor: theme.primary,
-            paddingHorizontal: 10,
-            paddingVertical: 6,
-            borderRadius: 10,
-          }}
-        >
-          <Plus size={14} color="#FFFFFF" />
-          <Text style={{ color: "#FFFFFF", fontWeight: "700", fontSize: 12 }}>
-            Add Field
-          </Text>
-        </TouchableOpacity>
       }
     >
       {loading ? (
@@ -342,76 +326,44 @@ export default function FormDetailScreen() {
         </View>
       ) : (
         <View>
-          {/* Form Overview Card */}
-          <View
-            style={{
-              backgroundColor: theme.card,
-              borderRadius: 16,
-              borderWidth: 1,
-              borderColor: theme.cardBorder,
-              padding: 16,
-              marginBottom: 16,
-            }}
-          >
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 10, marginBottom: 8 }}>
-              <View
-                style={{
-                  width: 36,
-                  height: 36,
-                  borderRadius: 10,
-                  backgroundColor: theme.iconBgMap.indigo,
-                  alignItems: "center",
-                  justifyContent: "center",
-                }}
-              >
-                <FileText size={18} color={theme.iconColorMap.indigo} />
-              </View>
-              <View style={{ flex: 1 }}>
-                <Text style={{ fontSize: 15, fontWeight: "bold", color: theme.text }}>
-                  {formDef?.name || title}
-                </Text>
-                <Text style={{ fontSize: 11, fontFamily: "monospace", color: theme.textMuted }}>
-                  Target Route: /{slug}
-                </Text>
-              </View>
-            </View>
-
-            {formDef?.description && (
-              <Text style={{ fontSize: 12, color: theme.textSecondary, lineHeight: 18 }}>
-                {formDef.description}
-              </Text>
-            )}
-          </View>
-
           {/* Section Header */}
           <View
             style={{
               flexDirection: "row",
               alignItems: "center",
               justifyContent: "space-between",
-              marginBottom: 12,
-              paddingHorizontal: 4,
+              marginBottom: 14,
+              paddingHorizontal: 2,
             }}
           >
             <Text
               style={{
-                fontSize: 12,
+                fontSize: 11.5,
                 fontWeight: "700",
-                textTransform: "uppercase",
-                letterSpacing: 0.8,
-                color: theme.textSecondary,
+                letterSpacing: 0.5,
+                color: isDark ? "#CBD5E1" : "#475569",
               }}
             >
-              Configured Fields ({(formDef?.fields || []).length})
+              CONFIGURED FIELDS ({(formDef?.fields || []).length})
             </Text>
 
             <TouchableOpacity
               activeOpacity={0.7}
               onPress={() => router.push(`/settings/forms/${slug}/add-field` as any)}
-              style={{ flexDirection: "row", alignItems: "center", gap: 4 }}
+              style={{
+                flexDirection: "row",
+                alignItems: "center",
+                gap: 4,
+                backgroundColor: isDark ? "rgba(99, 102, 241, 0.16)" : "#EEF2FF",
+                paddingHorizontal: 10,
+                paddingVertical: 5,
+                borderRadius: 8,
+                borderWidth: 1,
+                borderColor: isDark ? "rgba(99, 102, 241, 0.3)" : "#DBEAFE",
+              }}
             >
-              <Plus size={14} color={theme.primary} />
-              <Text style={{ fontSize: 12, fontWeight: "700", color: theme.primary }}>
+              <Plus size={13} color="#4F46E5" />
+              <Text style={{ fontSize: 11.5, fontWeight: "700", color: "#4F46E5" }}>
                 Add New Field
               </Text>
             </TouchableOpacity>
@@ -422,10 +374,10 @@ export default function FormDetailScreen() {
             <View
               style={{
                 padding: 24,
-                backgroundColor: theme.card,
-                borderRadius: 16,
+                backgroundColor: isDark ? "#1E1E1E" : "#FFFFFF",
+                borderRadius: 18,
                 borderWidth: 1,
-                borderColor: theme.cardBorder,
+                borderColor: isDark ? "#2E2E33" : "#E2E8F0",
                 borderStyle: "dashed",
                 alignItems: "center",
                 marginBottom: 20,
@@ -434,7 +386,7 @@ export default function FormDetailScreen() {
               <Text
                 style={{
                   fontSize: 13,
-                  color: theme.textSecondary,
+                  color: isDark ? "#94A3B8" : "#64748B",
                   textAlign: "center",
                   marginBottom: 12,
                 }}
@@ -467,347 +419,389 @@ export default function FormDetailScreen() {
                 <View
                   key={field.name || field.id || idx}
                   style={{
-                    backgroundColor: theme.card,
-                    borderRadius: 16,
+                    backgroundColor: isDark ? "#1E1E1E" : "#FFFFFF",
+                    borderRadius: 18,
                     borderWidth: 1,
                     borderColor:
                       isSettingsOpen || isOptionsOpen
-                        ? theme.primary
-                        : theme.cardBorder,
+                        ? "#4F46E5"
+                        : isDark
+                        ? "#2E2E33"
+                        : "#E2E8F0",
                     marginBottom: 12,
-                    overflow: "hidden",
+                    padding: 16,
+                    ...Platform.select({
+                      ios: {
+                        shadowColor: "#000",
+                        shadowOffset: { width: 0, height: 2 },
+                        shadowOpacity: isDark ? 0 : 0.05,
+                        shadowRadius: 8,
+                      },
+                      android: {
+                        elevation: 2,
+                      },
+                      default: {
+                        boxShadow: "0 2px 8px rgba(0, 0, 0, 0.04)",
+                      },
+                    }),
                   }}
                 >
                   {/* Field Header Row */}
-                  <View style={{ padding: 14 }}>
-                    <View
-                      style={{
-                        flexDirection: "row",
-                        alignItems: "center",
-                        justifyContent: "space-between",
-                        marginBottom: 8,
-                      }}
-                    >
-                      {/* Left: Reorder arrows & Field # & Label */}
-                      <View
-                        style={{
-                          flexDirection: "row",
-                          alignItems: "center",
-                          gap: 6,
-                          flex: 1,
-                          marginRight: 8,
-                        }}
-                      >
-                        <View
-                          style={{
-                            flexDirection: "row",
-                            alignItems: "center",
-                            backgroundColor: theme.isDark ? "#1E293B" : "#F1F5F9",
-                            borderRadius: 8,
-                            padding: 2,
-                            borderWidth: 1,
-                            borderColor: theme.border,
-                          }}
-                        >
-                          <TouchableOpacity
-                            onPress={() => reorderFields(idx, idx - 1)}
-                            disabled={idx === 0}
-                            style={{ padding: 4, opacity: idx === 0 ? 0.3 : 1 }}
-                            accessibilityLabel="Move up"
-                          >
-                            <ArrowUp size={13} color={theme.text} />
-                          </TouchableOpacity>
-                          <TouchableOpacity
-                            onPress={() => reorderFields(idx, idx + 1)}
-                            disabled={idx === formDef.fields.length - 1}
-                            style={{
-                              padding: 4,
-                              opacity:
-                                idx === formDef.fields.length - 1 ? 0.3 : 1,
-                            }}
-                            accessibilityLabel="Move down"
-                          >
-                            <ArrowDown size={13} color={theme.text} />
-                          </TouchableOpacity>
-                        </View>
-
-                        <View
-                          style={{
-                            width: 24,
-                            height: 24,
-                            borderRadius: 12,
-                            backgroundColor: theme.isDark
-                              ? "rgba(79, 70, 229, 0.2)"
-                              : "#EEF2FF",
-                            alignItems: "center",
-                            justifyContent: "center",
-                          }}
-                        >
-                          <Text
-                            style={{
-                              fontSize: 11,
-                              fontWeight: "700",
-                              color: theme.primary,
-                            }}
-                          >
-                            #{idx + 1}
-                          </Text>
-                        </View>
-
-                        <Text
-                          style={{
-                            fontSize: 14,
-                            fontWeight: "bold",
-                            color: theme.text,
-                            flexShrink: 1,
-                          }}
-                          numberOfLines={1}
-                        >
-                          {field.label || field.name}
-                        </Text>
-                      </View>
-
-                      {/* Right: Delete button */}
-                      {isPermanent ? (
-                        <View
-                          style={{
-                            width: 32,
-                            height: 32,
-                            borderRadius: 8,
-                            backgroundColor: theme.isDark ? "rgba(100, 116, 139, 0.2)" : "#F1F5F9",
-                            alignItems: "center",
-                            justifyContent: "center",
-                            opacity: 0.5,
-                          }}
-                        >
-                          <Lock size={14} color={theme.textMuted} />
-                        </View>
-                      ) : (
-                        <TouchableOpacity
-                          activeOpacity={0.7}
-                          onPress={() => handleDeleteField(idx)}
-                          style={{
-                            width: 32,
-                            height: 32,
-                            borderRadius: 8,
-                            backgroundColor: theme.dangerLight,
-                            alignItems: "center",
-                            justifyContent: "center",
-                          }}
-                          accessibilityLabel="Delete field"
-                        >
-                          <Trash2 size={15} color={theme.danger} />
-                        </TouchableOpacity>
-                      )}
-                    </View>
-
-                    {/* Sub-bar: Type badge, Key & Placeholder */}
-                    <View
-                      style={{
-                        flexDirection: "row",
-                        alignItems: "center",
-                        gap: 6,
-                        flexWrap: "wrap",
-                        marginBottom: 10,
-                      }}
-                    >
-                      <Badge
-                        label={field.type || "text"}
-                        size="sm"
-                        variant="neutral"
-                      />
-                      <Text
-                        style={{
-                          fontSize: 11,
-                          fontFamily: "monospace",
-                          color: theme.textMuted,
-                        }}
-                      >
-                        Key: {field.name}
-                      </Text>
-                      {field.placeholder ? (
-                        <Text
-                          style={{
-                            fontSize: 11,
-                            color: theme.textSecondary,
-                            fontStyle: "italic",
-                          }}
-                        >
-                          • "{field.placeholder}"
-                        </Text>
-                      ) : null}
-                    </View>
-
-                    {/* Action Controls Bar: Required Toggle, Options & Settings buttons */}
+                  <View
+                    style={{
+                      flexDirection: "row",
+                      alignItems: "center",
+                      justifyContent: "space-between",
+                      marginBottom: 8,
+                    }}
+                  >
+                    {/* Left: Reorder arrows & Field # & Label */}
                     <View
                       style={{
                         flexDirection: "row",
                         alignItems: "center",
                         gap: 8,
-                        flexWrap: "wrap",
-                        paddingTop: 8,
-                        borderTopWidth: 1,
-                        borderColor: theme.divider,
+                        flex: 1,
+                        marginRight: 8,
                       }}
                     >
-                      {/* 1. Required Toggle Button */}
-                      <TouchableOpacity
-                        activeOpacity={isPermanent ? 1 : 0.7}
-                        onPress={() => toggleRequired(idx)}
+                      <View
                         style={{
                           flexDirection: "row",
                           alignItems: "center",
-                          gap: 6,
-                          paddingHorizontal: 10,
-                          paddingVertical: 6,
-                          borderRadius: 10,
-                          backgroundColor: isRequired
-                            ? theme.isDark
-                              ? "rgba(79, 70, 229, 0.25)"
-                              : "#EEF2FF"
-                            : theme.isDark
-                            ? "#1E293B"
-                            : "#F8FAFC",
-                          borderWidth: 1.5,
-                          borderColor: isRequired ? theme.primary : theme.border,
-                          opacity: isPermanent ? 0.95 : 1,
+                          backgroundColor: isDark ? "#27272A" : "#F1F5F9",
+                          borderRadius: 8,
+                          padding: 2,
+                          borderWidth: 1,
+                          borderColor: isDark ? "#3F3F46" : "#E2E8F0",
                         }}
                       >
-                        {isPermanent ? (
-                          <Lock size={12} color={theme.primary} />
-                        ) : (
-                          <View
-                            style={{
-                              width: 15,
-                              height: 15,
-                              borderRadius: 4,
-                              borderWidth: 1.5,
-                              borderColor: isRequired
-                                ? theme.primary
-                                : theme.textMuted,
-                              backgroundColor: isRequired
-                                ? theme.primary
-                                : "transparent",
-                              alignItems: "center",
-                              justifyContent: "center",
-                            }}
-                          >
-                            {isRequired && (
-                              <Check
-                                size={11}
-                                color="#FFFFFF"
-                                strokeWidth={3}
-                              />
-                            )}
-                          </View>
-                        )}
+                        <TouchableOpacity
+                          onPress={() => reorderFields(idx, idx - 1)}
+                          disabled={idx === 0}
+                          style={{ padding: 4, opacity: idx === 0 ? 0.3 : 1 }}
+                          accessibilityLabel="Move up"
+                        >
+                          <ArrowUp size={13} color={isDark ? "#CBD5E1" : "#475569"} />
+                        </TouchableOpacity>
+                        <TouchableOpacity
+                          onPress={() => reorderFields(idx, idx + 1)}
+                          disabled={idx === formDef.fields.length - 1}
+                          style={{
+                            padding: 4,
+                            opacity:
+                              idx === formDef.fields.length - 1 ? 0.3 : 1,
+                          }}
+                          accessibilityLabel="Move down"
+                        >
+                          <ArrowDown size={13} color={isDark ? "#CBD5E1" : "#475569"} />
+                        </TouchableOpacity>
+                      </View>
+
+                      <View
+                        style={{
+                          width: 28,
+                          height: 24,
+                          borderRadius: 6,
+                          backgroundColor: isDark
+                            ? "rgba(99, 102, 241, 0.2)"
+                            : "#EEF2FF",
+                          borderWidth: 1,
+                          borderColor: isDark
+                            ? "rgba(99, 102, 241, 0.35)"
+                            : "#DBEAFE",
+                          alignItems: "center",
+                          justifyContent: "center",
+                        }}
+                      >
                         <Text
                           style={{
-                            fontSize: 12,
-                            fontWeight: "700",
-                            color: isRequired
-                              ? theme.primary
-                              : theme.textSecondary,
+                            fontSize: 11,
+                            fontWeight: "800",
+                            color: isDark ? "#A5B4FC" : "#4F46E5",
                           }}
                         >
-                          {isPermanent ? "Required (Always)" : "Required"}
+                          #{idx + 1}
                         </Text>
+                      </View>
+
+                      <Text
+                        style={{
+                          fontSize: 15.5,
+                          fontWeight: "700",
+                          color: isDark ? "#FFFFFF" : "#0F172A",
+                          letterSpacing: -0.2,
+                          flexShrink: 1,
+                        }}
+                        numberOfLines={1}
+                      >
+                        {field.label || field.name}
+                      </Text>
+                    </View>
+
+                    {/* Right: Delete button */}
+                    {isPermanent ? (
+                      <View
+                        style={{
+                          width: 34,
+                          height: 34,
+                          borderRadius: 10,
+                          backgroundColor: isDark ? "#27272A" : "#F1F5F9",
+                          borderWidth: 1,
+                          borderColor: isDark ? "#3F3F46" : "#E2E8F0",
+                          alignItems: "center",
+                          justifyContent: "center",
+                          opacity: 0.6,
+                        }}
+                      >
+                        <Lock size={14} color={isDark ? "#94A3B8" : "#64748B"} />
+                      </View>
+                    ) : (
+                      <TouchableOpacity
+                        activeOpacity={0.7}
+                        onPress={() => handleDeleteField(idx)}
+                        style={{
+                          width: 34,
+                          height: 34,
+                          borderRadius: 10,
+                          backgroundColor: isDark ? "rgba(239, 68, 68, 0.16)" : "#FEF2F2",
+                          borderWidth: 1,
+                          borderColor: isDark ? "rgba(239, 68, 68, 0.3)" : "#FECDD3",
+                          alignItems: "center",
+                          justifyContent: "center",
+                        }}
+                        accessibilityLabel="Delete field"
+                      >
+                        <Trash2 size={15} color="#DC2626" />
                       </TouchableOpacity>
+                    )}
+                  </View>
 
-                      {/* 2. Options Button (for Select / Radio / Checkbox) */}
-                      {isChoiceField && (
-                        <TouchableOpacity
-                          activeOpacity={0.7}
-                          onPress={() => {
-                            setExpandedOptionsIndex(
-                              isOptionsOpen ? null : idx
-                            );
-                            setExpandedSettingsIndex(null);
-                          }}
+                  {/* Sub-bar Inset Specs Box: Type badge, Key & Placeholder */}
+                  <View
+                    style={{
+                      backgroundColor: isDark ? "#18181B" : "#F8FAFC",
+                      borderRadius: 14,
+                      paddingHorizontal: 14,
+                      paddingVertical: 10,
+                      marginVertical: 8,
+                      borderWidth: 1,
+                      borderColor: isDark ? "#27272A" : "#E2E8F0",
+                      flexDirection: "row",
+                      alignItems: "center",
+                      gap: 8,
+                      flexWrap: "wrap",
+                    }}
+                  >
+                    <View
+                      style={{
+                        backgroundColor: isDark ? "#27272A" : "#E2E8F0",
+                        paddingHorizontal: 8,
+                        paddingVertical: 2,
+                        borderRadius: 6,
+                      }}
+                    >
+                      <Text
+                        style={{
+                          fontSize: 10.5,
+                          fontWeight: "800",
+                          textTransform: "uppercase",
+                          letterSpacing: 0.5,
+                          color: isDark ? "#CBD5E1" : "#475569",
+                        }}
+                      >
+                        {field.type || "text"}
+                      </Text>
+                    </View>
+
+                    <Text
+                      style={{
+                        fontSize: 12,
+                        fontFamily: Platform.OS === "ios" ? "Menlo" : "monospace",
+                        fontWeight: "600",
+                        color: isDark ? "#94A3B8" : "#64748B",
+                      }}
+                    >
+                      Key: <Text style={{ color: isDark ? "#E2E8F0" : "#1E293B", fontWeight: "700" }}>{field.name}</Text>
+                    </Text>
+
+                    {field.placeholder ? (
+                      <Text
+                        style={{
+                          fontSize: 11.5,
+                          color: isDark ? "#71717A" : "#94A3B8",
+                          fontStyle: "italic",
+                        }}
+                        numberOfLines={1}
+                      >
+                        • "{field.placeholder}"
+                      </Text>
+                    ) : null}
+                  </View>
+
+                  {/* Action Controls Bar: Required Toggle, Options & Settings buttons */}
+                  <View
+                    style={{
+                      flexDirection: "row",
+                      alignItems: "center",
+                      gap: 8,
+                      flexWrap: "wrap",
+                      paddingTop: 10,
+                      borderTopWidth: 1,
+                      borderTopColor: isDark ? "#27272A" : "#F1F5F9",
+                    }}
+                  >
+                    {/* 1. Required Toggle Button */}
+                    <TouchableOpacity
+                      activeOpacity={isPermanent ? 1 : 0.7}
+                      onPress={() => toggleRequired(idx)}
+                      style={{
+                        flexDirection: "row",
+                        alignItems: "center",
+                        gap: 6,
+                        paddingHorizontal: 12,
+                        paddingVertical: 6,
+                        borderRadius: 10,
+                        backgroundColor: isRequired
+                          ? isDark
+                            ? "rgba(16, 185, 129, 0.16)"
+                            : "#ECFDF5"
+                          : isDark
+                          ? "#27272A"
+                          : "#F8FAFC",
+                        borderWidth: 1,
+                        borderColor: isRequired
+                          ? isDark
+                            ? "rgba(16, 185, 129, 0.35)"
+                            : "#A7F3D0"
+                          : isDark
+                          ? "#3F3F46"
+                          : "#E2E8F0",
+                      }}
+                    >
+                      {isPermanent ? (
+                        <Lock size={12} color="#059669" />
+                      ) : isRequired ? (
+                        <Check size={12} color="#059669" strokeWidth={2.5} />
+                      ) : (
+                        <View
                           style={{
-                            flexDirection: "row",
-                            alignItems: "center",
-                            gap: 5,
-                            paddingHorizontal: 10,
-                            paddingVertical: 6,
-                            borderRadius: 10,
-                            backgroundColor: isOptionsOpen
-                              ? theme.primary
-                              : theme.isDark
-                              ? "#1E293B"
-                              : "#F8FAFC",
+                            width: 12,
+                            height: 12,
+                            borderRadius: 3,
                             borderWidth: 1.5,
-                            borderColor: isOptionsOpen
-                              ? theme.primary
-                              : theme.border,
+                            borderColor: "#94A3B8",
                           }}
-                        >
-                          <ListFilter
-                            size={13}
-                            color={
-                              isOptionsOpen ? "#FFFFFF" : theme.textSecondary
-                            }
-                          />
-                          <Text
-                            style={{
-                              fontSize: 12,
-                              fontWeight: "700",
-                              color: isOptionsOpen
-                                ? "#FFFFFF"
-                                : theme.textSecondary,
-                            }}
-                          >
-                            {field.options?.length || 0} Options
-                          </Text>
-                        </TouchableOpacity>
+                        />
                       )}
+                      <Text
+                        style={{
+                          fontSize: 12,
+                          fontWeight: "700",
+                          color: isRequired ? "#059669" : isDark ? "#94A3B8" : "#64748B",
+                        }}
+                      >
+                        {isPermanent ? "Required (Locked)" : "Required"}
+                      </Text>
+                    </TouchableOpacity>
 
-                      {/* 3. Settings Button */}
+                    {/* 2. Options Button (for Select / Radio / Checkbox) */}
+                    {isChoiceField && (
                       <TouchableOpacity
                         activeOpacity={0.7}
                         onPress={() => {
-                          setExpandedSettingsIndex(
-                            isSettingsOpen ? null : idx
+                          setExpandedOptionsIndex(
+                            isOptionsOpen ? null : idx
                           );
-                          setExpandedOptionsIndex(null);
+                          setExpandedSettingsIndex(null);
                         }}
                         style={{
                           flexDirection: "row",
                           alignItems: "center",
                           gap: 5,
-                          paddingHorizontal: 10,
+                          paddingHorizontal: 12,
                           paddingVertical: 6,
                           borderRadius: 10,
-                          backgroundColor: isSettingsOpen
-                            ? theme.primary
-                            : theme.isDark
-                            ? "#1E293B"
+                          backgroundColor: isOptionsOpen
+                            ? isDark
+                              ? "rgba(99, 102, 241, 0.25)"
+                              : "#EEF2FF"
+                            : isDark
+                            ? "#27272A"
                             : "#F8FAFC",
-                          borderWidth: 1.5,
-                          borderColor: isSettingsOpen
-                            ? theme.primary
-                            : theme.border,
+                          borderWidth: 1,
+                          borderColor: isOptionsOpen
+                            ? isDark
+                              ? "rgba(99, 102, 241, 0.4)"
+                              : "#BFDBFE"
+                            : isDark
+                            ? "#3F3F46"
+                            : "#E2E8F0",
                         }}
                       >
-                        <Sliders
+                        <ListFilter
                           size={13}
-                          color={
-                            isSettingsOpen ? "#FFFFFF" : theme.textSecondary
-                          }
+                          color={isOptionsOpen ? "#4F46E5" : isDark ? "#94A3B8" : "#64748B"}
                         />
                         <Text
                           style={{
                             fontSize: 12,
                             fontWeight: "700",
-                            color: isSettingsOpen
-                              ? "#FFFFFF"
-                              : theme.textSecondary,
+                            color: isOptionsOpen ? "#4F46E5" : isDark ? "#CBD5E1" : "#475569",
                           }}
                         >
-                          Settings
+                          {field.options?.length || 0} Options
                         </Text>
                       </TouchableOpacity>
-                    </View>
+                    )}
+
+                    {/* 3. Settings Button */}
+                    <TouchableOpacity
+                      activeOpacity={0.7}
+                      onPress={() => {
+                        setExpandedSettingsIndex(
+                          isSettingsOpen ? null : idx
+                        );
+                        setExpandedOptionsIndex(null);
+                      }}
+                      style={{
+                        flexDirection: "row",
+                        alignItems: "center",
+                        gap: 5,
+                        paddingHorizontal: 12,
+                        paddingVertical: 6,
+                        borderRadius: 10,
+                        backgroundColor: isSettingsOpen
+                          ? isDark
+                            ? "rgba(99, 102, 241, 0.25)"
+                            : "#EEF2FF"
+                          : isDark
+                          ? "#27272A"
+                          : "#F8FAFC",
+                        borderWidth: 1,
+                        borderColor: isSettingsOpen
+                          ? isDark
+                            ? "rgba(99, 102, 241, 0.4)"
+                            : "#BFDBFE"
+                          : isDark
+                          ? "#3F3F46"
+                          : "#E2E8F0",
+                      }}
+                    >
+                      <Sliders
+                        size={13}
+                        color={isSettingsOpen ? "#4F46E5" : isDark ? "#94A3B8" : "#64748B"}
+                      />
+                      <Text
+                        style={{
+                          fontSize: 12,
+                          fontWeight: "700",
+                          color: isSettingsOpen ? "#4F46E5" : isDark ? "#CBD5E1" : "#475569",
+                        }}
+                      >
+                        Settings
+                      </Text>
+                    </TouchableOpacity>
                   </View>
 
                   {/* COLLAPSIBLE OPTIONS DRAWER */}

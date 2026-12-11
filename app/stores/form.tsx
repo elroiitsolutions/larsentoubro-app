@@ -327,11 +327,14 @@ export default function StoreFormScreen() {
       subtitle={
         isEditing
           ? values.name || values.storeName || "Store Facility"
-          : "Form Management Schema (create-store)"
+          : "Store & Hub Registration"
       }
       showBack
       requiredPage="/stores"
       scrollable={true}
+      contentContainerStyle={{
+        backgroundColor: isDark ? "#121212" : "#F8FAFC",
+      }}
       refreshControl={
         <RefreshControl
           refreshing={refreshing}
@@ -364,81 +367,30 @@ export default function StoreFormScreen() {
         </View>
       ) : (
         <View style={{ flex: 1, paddingBottom: 40 }}>
-          {/* Schema Indicator Banner */}
-          <View
-            style={{
-              flexDirection: "row",
-              alignItems: "center",
-              justifyContent: "space-between",
-              paddingHorizontal: 16,
-              paddingVertical: 10,
-              backgroundColor: isDark ? "#262626" : "#F1F5F9",
-              borderRadius: 12,
-              marginBottom: 16,
-              borderWidth: 1,
-              borderColor: theme.border,
-            }}
-          >
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flex: 1 }}>
-              <SlidersHorizontal size={15} color={theme.primary} />
-              <View style={{ flex: 1 }}>
-                <Text
-                  style={{
-                    fontSize: 12,
-                    fontWeight: "700",
-                    color: theme.text,
-                  }}
-                  numberOfLines={1}
-                >
-                  {formDef?.name || "Dynamic Store Schema"}
-                </Text>
-                <Text
-                  style={{
-                    fontSize: 10,
-                    color: theme.textSecondary,
-                  }}
-                  numberOfLines={1}
-                >
-                  {fields.length} {fields.length === 1 ? "field" : "fields"} configured in Form Management
-                </Text>
-              </View>
-            </View>
-
-            <View
-              style={{
-                backgroundColor: isDark ? "#064E3B" : "#D1FAE5",
-                paddingHorizontal: 8,
-                paddingVertical: 3,
-                borderRadius: 6,
-                flexDirection: "row",
-                alignItems: "center",
-                gap: 4,
-              }}
-            >
-              <CheckCircle2 size={11} color="#059669" />
-              <Text
-                style={{
-                  fontSize: 10,
-                  fontWeight: "700",
-                  color: "#059669",
-                  fontFamily: Platform.OS === "ios" ? "Menlo" : "monospace",
-                }}
-              >
-                create-store
-              </Text>
-            </View>
-          </View>
-
           {/* Project Assignment Section */}
           {projects.length > 0 && (
             <View
               style={{
                 backgroundColor: isDark ? "#1E1E1E" : "#FFFFFF",
-                borderRadius: 14,
-                padding: 14,
+                borderRadius: 18,
+                padding: 16,
                 marginBottom: 16,
                 borderWidth: 1,
-                borderColor: theme.border,
+                borderColor: isDark ? "#2E2E33" : "#E2E8F0",
+                ...Platform.select({
+                  ios: {
+                    shadowColor: "#000",
+                    shadowOffset: { width: 0, height: 2 },
+                    shadowOpacity: isDark ? 0 : 0.05,
+                    shadowRadius: 8,
+                  },
+                  android: {
+                    elevation: 2,
+                  },
+                  default: {
+                    boxShadow: "0 2px 8px rgba(0, 0, 0, 0.04)",
+                  },
+                }),
               }}
             >
               <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 8 }}>

@@ -4,6 +4,7 @@ import { AuthState } from "../types";
 import { UserProfile } from "@/types/common.types";
 import { STORAGE_KEYS } from "@/constants/storageKeys";
 import { authService } from "../services/authService";
+import { setOnUnauthorized } from "@/services/interceptors";
 
 export const useAuthStore = create<AuthState>((set, get) => ({
   user: null,
@@ -20,6 +21,8 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
       if (storedToken && storedUserData) {
         const user: UserProfile = JSON.parse(storedUserData);
+        const rawPages = Array.isArray(user.allowedPages) && user.allowedPages.length > 0 ? user.allowedPages : ["/dashboard", "/projects", "/stores"];
+        user.allowedPages = Array.from(new Set([...rawPages, "/qr-scanner", "/scanner"]));
         set({
           token: storedToken,
           user,
@@ -54,8 +57,10 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
   login: async (token: string, user: UserProfile) => {
     try {
+      const rawPages = Array.isArray(user.allowedPages) && user.allowedPages.length > 0 ? user.allowedPages : ["/dashboard", "/projects", "/stores"];
       const normalizedUser: UserProfile = {
         ...user,
+        allowedPages: Array.from(new Set([...rawPages, "/qr-scanner", "/scanner"])),
         canCreateUser: Boolean(user.role === "Admin" || (user as any).canCreateUser),
         hasInspectionAccess: Boolean(user.role === "Admin" || (user as any).hasInspectionAccess),
       };
@@ -98,10 +103,14 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       const res = await authService.getCurrentUser();
       if (res.success && res.data) {
         const raw = res.data as any;
+        const rawPages = Array.isArray(raw.allowedPages) && raw.allowedPages.length > 0
+          ? raw.allowedPages
+          : ["/dashboard", "/projects", "/stores"];
+        const pages = Array.from(new Set([...rawPages, "/qr-scanner", "/scanner"]));
         const updatedUser: UserProfile = {
           ...raw,
           id: raw._id || raw.id,
-          allowedPages: raw.allowedPages || ["/dashboard", "/projects", "/stores"],
+          allowedPages: pages,
           canCreateUser: Boolean(raw.role === "Admin" || raw.canCreateUser),
           hasInspectionAccess: Boolean(raw.role === "Admin" || raw.hasInspectionAccess),
         };
@@ -114,3 +123,11 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     }
   },
 }));
+
+// Automatically reset auth state and redirect to login when any request receives 401 Unauthorized
+setOnUnauthorized(() => {
+  const current = useAuthStore.getState();
+  if (current.isAuthenticated) {
+    current.logout();
+  }
+});

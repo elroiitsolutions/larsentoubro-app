@@ -5,6 +5,7 @@ import {
   TouchableOpacity,
   Alert,
   ActivityIndicator,
+  Platform,
 } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { Clock, Info } from "lucide-react-native";
@@ -164,6 +165,9 @@ export default function ToolFormScreen() {
       scrollable={true}
       showBack
       requiredPage="/tools"
+      contentContainerStyle={{
+        backgroundColor: isDark ? "#121212" : "#F8FAFC",
+      }}
     >
       {loading ? (
         <View style={{ padding: 40, alignItems: "center" }}>
@@ -175,12 +179,26 @@ export default function ToolFormScreen() {
       ) : (
         <View
           style={{
-            backgroundColor: theme.card,
+            backgroundColor: isDark ? "#1E1E1E" : "#FFFFFF",
             borderRadius: 18,
             borderWidth: 1,
-            borderColor: theme.cardBorder,
+            borderColor: isDark ? "#2E2E33" : "#E2E8F0",
             padding: 18,
             marginBottom: 30,
+            ...Platform.select({
+              ios: {
+                shadowColor: "#000",
+                shadowOffset: { width: 0, height: 2 },
+                shadowOpacity: isDark ? 0 : 0.05,
+                shadowRadius: 8,
+              },
+              android: {
+                elevation: 2,
+              },
+              default: {
+                boxShadow: "0 2px 8px rgba(0, 0, 0, 0.04)",
+              },
+            }),
           }}
         >
           {/* Official System Tool ID (Read-only, matching web portal) */}
